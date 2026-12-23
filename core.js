@@ -286,7 +286,8 @@ const vueProp = (db, p, moi) => {
   return { id: p.id, date: p.date, moments: p.moments, nb: p.nb, etat: p.etat, cote, maReponse: p.rep[cote], autre: vueAutre(db.get('people', p[lui]), p.etat === 'confirmee') };
 };
 
-// ---- Actions. ctx = { jour, id(), chiffrer(mdp), verifier(mdp, stocke), estOrga(email, mdp), notifier(qui, texte) }
+// ---- Actions. ctx = { jour, id(), chiffrer(mdp), verifier(mdp, stocke), estOrga(email, mdp), notifier(qui, texte), courrier(email, type, id), lien(jeton, type), bruler(jeton), changerOrga(mdp) }
+// courrier envoie tout de suite un message de type 'confirmer', 'motdepasse' ou 'deja' ; lien rend l'identifiant attaché à un lien valide.
 // notifier : `qui` est un identifiant de membre ou 'orga'. Le texte s'affiche sur un écran verrouillé : ni nom, ni pratique.
 export const MDP_MIN = 12;
 const mdpValide = m => typeof m === 'string' && m.length >= MDP_MIN && m.length <= 200 ? m : non(`Mot de passe : ${MDP_MIN} caractères au minimum.`);
@@ -297,26 +298,54 @@ const PUBLIQUES = {
     if (majeur !== true) non('Le réseau est réservé aux personnes majeures.');
     mdpValide(mdp);
     const net = nettoyer(role, d);
-    if (parEmail(db, net.email) || ctx.estOrga(net.email)) non("Inscription impossible avec cette adresse. Connectez-vous ou contactez l'organisation.");
-    const p = { id: ctx.id(), role, d: net, dates: {}, statut: 'nouveau', note: '', verif: { ref: null, piece: null }, mdp: ctx.chiffrer(mdp), cree: ctx.jour, accord: ctx.jour };
+    // La réponse est la même que l'adresse soit connue ou non : seul son propriétaire l'apprend, par e-mail.
+    const deja = parEmail(db, net.email);
+    if (ctx.estOrga(net.email) || (deja && deja.emailOk !== false)) { ctx.courrier(net.email, 'deja'); return { attente: true }; }
+    if (deja) db.del('people', deja.id); // Inscription jamais confirmée : la nouvelle la remplace.
+    const p = { id: ctx.id(), role, d: net, dates: {}, statut: 'nouveau', note: '', verif: { ref: null, piece: null }, mdp: ctx.chiffrer(mdp), emailOk: false, cree: ctx.jour, accord: ctx.jour };
     db.put('people', p);
-    ctx.notifier('orga', 'Une nouvelle inscription attend votre confirmation.');
-    return { qui: { role: 'membre', id: p.id } };
+    ctx.courrier(net.email, 'confirmer', p.id);
+    return { attente: true };
   },
-  connecter(db, _, { email, mdp }, ctx) {
+  // `lien` : jeton reçu par e-mail. Le mot de passe reste exigé, pour qu'un tiers ne fasse pas confirmer une inscription à votre place.
+  connecter(db, _, { email, mdp, lien }, ctx) {
     const e = String(email || '').trim().toLowerCase(), m = String(mdp || '').slice(0, 200);
     if (ctx.estOrga(e, m)) return { qui: { role: 'orga' } };
     const p = parEmail(db, e);
-    return ctx.verifier(m, p?.mdp) ? { qui: { role: 'membre', id: p.id } } : non('Adresse ou mot de passe incorrect.', 401);
+    if (!ctx.verifier(m, p?.mdp)) non('Adresse ou mot de passe incorrect.', 401);
+    if (p.emailOk === false) {
+      if (!lien || ctx.lien(lien, 'confirmer') !== p.id) { ctx.courrier(e, 'confirmer', p.id); non("Votre adresse n'est pas confirmée. Un nouveau lien vient de vous être envoyé par e-mail.", 403); }
+      ctx.bruler(lien); confirmee(db, p, ctx);
+    }
+    return { qui: { role: 'membre', id: p.id } };
+  },
+  oublie(db, _, { email }, ctx) {
+    const e = String(email || '').trim().toLowerCase(), p = parEmail(db, e);
+    if (ctx.estOrga(e)) ctx.courrier(e, 'motdepasse', 'orga'); else if (p) ctx.courrier(e, 'motdepasse', p.id); else ctx.courrier(null);
+    return {};
+  },
+  reinitialiser(db, _, { lien, email, mdp }, ctx) {
+    const id = ctx.lien(lien, 'motdepasse') || non('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.'), e = String(email || '').trim().toLowerCase();
+    mdpValide(mdp);
+    const p = id === 'orga' ? null : db.get('people', id) || non('Profil introuvable.', 404);
+    if (p ? p.d.email !== e : !ctx.estOrga(e)) non("Ce lien a été envoyé à une autre adresse.");
+    ctx.bruler(lien);
+    if (!p) { ctx.changerOrga(ctx.chiffrer(mdp)); return { revoquer: 'orga', qui: { role: 'orga' } }; }
+    const q = { ...p, mdp: ctx.chiffrer(mdp), provisoire: false };
+    db.put('people', q); if (p.emailOk === false) confirmee(db, q, ctx);
+    return { revoquer: id, qui: { role: 'membre', id } };
   },
 };
+const confirmee = (db, p, ctx) => { db.put('people', { ...p, emailOk: true }); ctx.notifier('orga', 'Une nouvelle inscription attend votre confirmation.'); };
+// Une inscription dont l'adresse n'est pas confirmée au bout de 7 jours est effacée.
+export const purger = (db, ctx) => db.list('people').filter(p => p.emailOk === false && jours(p.cree, ctx.jour) >= 7).forEach(p => db.del('people', p.id));
 const clore = (db, id, motif, ctx) => db.list('props').filter(p => active(p) && (p.hote === id || p.invite === id)).forEach(p => {
   db.put('props', { ...p, etat: 'annulee', motif });
   ctx.notifier(p.hote === id ? p.invite : p.hote, 'Une rencontre a été annulée.');
 });
 
 const MEMBRE = {
-  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, echeance: echeance(p), piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
+  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, mail: !p.sansMail, echeance: echeance(p), piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
   modifier(db, p, { d }, ctx) {
     // L'adresse sert d'identifiant et entre dans le calcul du mot de passe : elle ne change pas ici.
     const net = { ...nettoyer(p.role, d), email: p.d.email };
@@ -332,6 +361,7 @@ const MEMBRE = {
     if (!ctx.verifier(String(ancien || ''), p.mdp)) non('Mot de passe actuel incorrect.');
     db.put('people', { ...p, mdp: ctx.chiffrer(mdpValide(mdp)), provisoire: false }); return { revoquer: p.id, qui: { role: 'membre', id: p.id } };
   },
+  preferences(db, p, { mail }) { db.put('people', { ...p, sansMail: mail === false }); return {}; },
   reconduire(db, p, _, ctx) { db.put('people', { ...p, garde: ctx.jour, rappel: 0 }); return {}; },
   // Pièce d'identité : une image JPEG, uniquement si elle a été demandée, effacée dès la décision.
   deposer(db, p, { b64 }, ctx) {
@@ -373,7 +403,7 @@ const MEMBRE = {
   supprimer(db, p, _, ctx) { clore(db, p.id, 'Compte supprimé', ctx); db.del('pieces', p.id); db.del('people', p.id); return { sorti: true }; },
 };
 // Ce qui empêche encore la confirmation d'une inscription.
-export const manque = p => p.verif.ref !== 'ok' ? "Le référent n'a pas encore donné un avis favorable." : ['demandee', 'recue'].includes(p.verif.piece) ? "La pièce d'identité n'est pas encore vérifiée." : '';
+export const manque = p => p.emailOk === false ? "L'adresse e-mail n'est pas encore confirmée." : p.verif.ref !== 'ok' ? "Le référent n'a pas encore donné un avis favorable." : ['demandee', 'recue'].includes(p.verif.piece) ? "La pièce d'identité n'est pas encore vérifiée." : '';
 const ORGA = {
   tout: db => ({ people: db.list('people').map(({ mdp, ...p }) => p), props: db.list('props') }),
   referent(db, _, { id, avis }, ctx) {
