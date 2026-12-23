@@ -9,7 +9,7 @@ const TYPES = o("trad:Repas dans une famille traditionnelle|ortho:Repas dans une
 const TAILLE = o('petit:Petit comité (à peu près 5)|moyen:Moyen comité (à peu près 10)|grand:Grand comité (plus de 10)');
 const INCONNU = o('oui:Oui|echange:Oui, après un échange|groupe:Oui, mais uniquement en groupe|non:Non');
 const EUROS = o("0:Non|5:Oui, à hauteur de 5 €|10:Oui, à hauteur de 10 €|15:Oui, à hauteur de 15 €");
-const CACHER = o("non:Pas casher|vege:Cuisine végétarienne|vegan:Cuisine végane|alim:Cuisine non casher mais aliments casher|sep:Cuisine séparée viande/lait, sans aliments certifiés|sepcert:Cuisine séparée viande/lait, avec aliments certifiés|mehadrin:Mehadrin");
+const CACHER = o("non:Pas casher|alim:Cuisine non casher mais aliments casher|sep:Cuisine séparée viande/lait, sans aliments certifiés|sepcert:Cuisine séparée viande/lait, avec aliments certifiés|mehadrin:Mehadrin");
 
 const identite = [
   { id: 'nom', l: 'Prénom et nom', t: 'text', req: 1, ac: 'name' },
@@ -37,14 +37,15 @@ export const FORMS = {
       { id: 'freq', l: 'À quelle fréquence souhaitez-vous accueillir ?', t: 'one', o: o("connus:Tous les Shabbat, uniquement avec des personnes déjà venues|tous:Tous les Shabbat, qu'importe la personne tant qu'elle est compatible|deux:Une fois toutes les deux semaines|mois:Une fois par mois|occ:Occasionnellement"), autre: 1, req: 1 },
       { id: 'places', l: 'Combien de personnes pouvez-vous recevoir ?', t: 'num', min: 1, max: 20, req: 1 },
       { id: 'taille', l: 'Combien de personnes autour de la table ?', t: 'many', o: TAILLE, autre: 1, req: 1 },
-      { id: 'qui', l: 'Qui seriez-vous prêt à accueillir ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple(s)|enfants:Couple(s) avec enfant(s)|seul:Personne(s) seule(s)|regime:Quelqu'un avec des restrictions alimentaires (végétarien, végan...)"), autre: 1, req: 1 },
+      { id: 'qui', l: 'Qui seriez-vous prêt à accueillir ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple(s)|enfants:Couple(s) avec enfant(s)|seul:Personne(s) seule(s)"), autre: 1, req: 1 },
       { id: 'agepref', l: "Accueillir uniquement des personnes de votre tranche d'âge ?", t: 'one', o: o("oui:Oui|non:Non|ecart:Non, sauf quelques années d'écart|similaire:Non, sauf si profil très similaire"), req: 1 },
       { id: 'inconnu', l: 'Seriez-vous prêt à accueillir une personne que vous ne connaissez pas ?', t: 'one', o: INCONNU, autre: 1, req: 1 },
       { id: 'euros', l: "Aurez-vous besoin d'une légère participation financière ?", aide: "Il n'est pas question de plus-value, mais d'aider la communauté.", t: 'one', o: EUROS, autre: 1, req: 1 }] },
     { titre: 'Votre pratique', f: [
       { id: 'types', l: 'Quel type de rencontre proposez-vous ?', t: 'many', o: TYPES, autre: 1, req: 1 },
       { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'one', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de mes invités|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez moi"), autre: 1, req: 1 },
-      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'one', o: CACHER, autre: 1, req: 1 }] },
+      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'one', o: CACHER, autre: 1, req: 1 },
+      { id: 'menus', l: 'Quels repas pouvez-vous servir ?', aide: 'Question distincte de la cacherout.', t: 'many', o: o('viande:Avec viande|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), autre: 1, req: 1 }] },
     referent,
     { titre: 'Quelques mots', f: [
       { id: 'desc', l: 'Vos Shabbat, vos coutumes, vos règles', aide: montre, t: 'long' },
@@ -71,6 +72,7 @@ export const FORMS = {
       { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'one', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de l'hôte si je peux pratiquer sur place|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez l'hôte"), autre: 1, req: 1 },
       { id: 'obsdiff', l: "Accepteriez-vous de faire Shabbat avec des personnes n'ayant pas le même niveau d'observance ?", t: 'one', o: o('oui:Oui|cond:Oui, sous certaines conditions|non:Non'), autre: 1, req: 1 },
       { id: 'cacher', l: 'Votre niveau de cacherout', t: 'one', o: CACHER, autre: 1, req: 1 },
+      { id: 'regime', l: 'Votre régime alimentaire', aide: 'Question distincte de la cacherout.', t: 'one', o: o('omni:Je mange de tout|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), autre: 1, req: 1 },
       { id: 'certif', l: 'Des certifications rabbiniques que vous exigez ?', aide: 'Laissez vide si aucune.', t: 'text' }] },
     referent,
     { titre: 'Quelques mots', f: [
@@ -128,12 +130,43 @@ export function nettoyer(role, brut) {
   return d;
 }
 
+// Jusqu'à la version 0.2, « végétarien » et « végan » étaient des niveaux de cacherout.
+// On en fait un régime ; le niveau de cacherout, inconnu, est alors redemandé à la personne.
+export function adapter(p) {
+  if (!p) return p;
+  const d = { ...p.d }, h = p.role === 'hote';
+  if (d.cacher === 'vege' || d.cacher === 'vegan') { if (h) d.menus = d.menus || [d.cacher]; else d.regime = d.regime || d.cacher; delete d.cacher; }
+  if (h && d.qui.includes('regime')) {
+    d.qui = d.qui.filter(x => x !== 'regime');
+    if (!d.qui.length) { d.qui = ['autre']; d.qui_autre = 'Personnes avec des restrictions alimentaires'; }
+  }
+  return { ...p, d };
+}
+export const incomplet = p => Object.keys(erreurs(champs(p.role), p.d)).length > 0;
+
 // ---- Dates : un Shabbat est désigné par la date de son vendredi (AAAA-MM-JJ, heure de Paris).
 export const aujourdhui = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
 export function vendredis(depuis, n = 10) {
   const d = new Date(depuis + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + (5 - d.getUTCDay() + 7) % 7);
   return Array.from({ length: n }, () => { const x = d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() + 7); return x; });
+}
+
+// ---- Conservation : un an à partir de l'inscription ou de la dernière reconduction.
+// Passé ce délai, le profil n'est plus proposé tant que la personne n'a pas choisi. Rien n'est supprimé automatiquement.
+export const echeance = p => { const [a, ...r] = (p.garde || p.accord).split('-'); return [+a + 1, ...r].join('-'); };
+export const expire = (p, jour) => jour >= echeance(p);
+const jours = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+// Alertes : le jour de l'échéance, 15 jours après, puis l'organisation au bout de 30 jours. Appelée régulièrement par le serveur.
+export function rappeler(db, ctx) {
+  for (const p of db.list('people')) {
+    if (!expire(p, ctx.jour)) continue;
+    const n = jours(echeance(p), ctx.jour), palier = n >= 30 ? 3 : n >= 15 ? 2 : 1;
+    if ((p.rappel || 0) >= palier) continue;
+    db.put('people', { ...p, rappel: palier });
+    ctx.notifier(p.id, 'Un an a passé : reconduisez ou supprimez votre profil dans votre espace.');
+    if (palier === 3) ctx.notifier('orga', "Un profil arrivé à échéance n'a pas reçu de réponse depuis 30 jours.");
+  }
 }
 
 // ---- Compatibilité
@@ -147,7 +180,9 @@ export const placesLibres = (h, date, moments, props) => {
 };
 
 const OBS = ['repas', 'essaie', 'souple', 'strict'];
-const NIVEAUX_OK = { non: null, alim: ['alim', 'sepcert', 'mehadrin'], sep: ['sep', 'sepcert', 'mehadrin'], sepcert: ['sepcert', 'mehadrin'], mehadrin: ['mehadrin'], vege: ['vege', 'vegan'], vegan: ['vegan'] };
+const NIVEAUX_OK = { non: null, alim: ['alim', 'sepcert', 'mehadrin'], sep: ['sep', 'sepcert', 'mehadrin'], sepcert: ['sepcert', 'mehadrin'], mehadrin: ['mehadrin'] };
+// Un repas végan convient aussi à qui ne mange ni viande ni poisson, etc.
+const REPAS_OK = { sansviande: ['sansviande', 'vege', 'vegan'], vege: ['vege', 'vegan'], vegan: ['vegan'] };
 
 export function evaluer(h, g, date, props) {
   const a = h.d, b = g.d, r = [];
@@ -168,12 +203,17 @@ export function evaluer(h, g, date, props) {
   else add('Trajet', 'non', `${b.commune} (${b.cp}) et ${a.commune} (${a.cp})${pied ? ', trajet à pied demandé' : ''}`);
 
   const ok = NIVEAUX_OK[b.cacher], lh = libelle('hote', 'cacher', a), lg = libelle('invite', 'cacher', b);
-  if (ok === null) add('Cacherout', 'ok', `Hôte : ${lh}`);
+  if (!a.cacher || !b.cacher) add('Cacherout', 'voir', `Niveau à redemander à ${[!a.cacher && "l'hôte", !b.cacher && "l'invité"].filter(Boolean).join(' et à ')}`);
+  else if (ok === null) add('Cacherout', 'ok', `Hôte : ${lh}`);
   else if (!ok || a.cacher === 'autre') add('Cacherout', 'voir', `Hôte : ${lh}. Invité : ${lg}`);
   else if (ok.includes(a.cacher)) add('Cacherout', b.certif ? 'voir' : 'ok', b.certif ? `Certification exigée : ${b.certif}` : `Hôte : ${lh}`);
-  else if (['vege', 'vegan'].includes(b.cacher)) add('Cacherout', a.qui.includes('regime') ? 'ok' : 'voir', a.qui.includes('regime') ? "L'hôte accepte les régimes particuliers" : `Invité : ${lg}`);
-  else if (['vege', 'vegan'].includes(a.cacher)) add('Cacherout', 'voir', `Hôte : ${lh}. Invité : ${lg}`);
   else add('Cacherout', 'non', `Hôte : ${lh}. Invité : ${lg}`);
+
+  const mh = `Hôte : ${libelle('hote', 'menus', a)}`, mg = `Invité : ${libelle('invite', 'regime', b)}`;
+  if (b.regime === 'omni') add('Régime', 'ok', "L'invité mange de tout");
+  else if (!b.regime || !(a.menus || []).length) add('Régime', 'voir', `Réponse à redemander à ${[!(a.menus || []).length && "l'hôte", !b.regime && "l'invité"].filter(Boolean).join(' et à ')}`);
+  else if (b.regime !== 'autre' && commun(REPAS_OK[b.regime], a.menus)) add('Régime', 'ok', mg);
+  else add('Régime', b.regime === 'autre' || a.menus.includes('autre') ? 'voir' : 'non', `${mh}. ${mg}`);
 
   const i = OBS.indexOf(a.obs), j = OBS.indexOf(b.obs);
   if (i < 0 || j < 0) add('Observance', 'voir', 'Réponse libre à lire');
@@ -208,8 +248,10 @@ export function evaluer(h, g, date, props) {
   else add('Invités', 'voir', `L'hôte accueille : ${libelle('hote', 'qui', a)}`);
 
   const C = { seul: 'seul', couple: 'couple', famille: 'enfants' }[a.compo], pref = b.qui.filter(x => ['seul', 'couple', 'enfants'].includes(x));
+  // « Hôte végétarien » : quelqu'un qui ne sert pas de viande, pas seulement qui sait s'adapter.
+  const sert = a.menus || [], hv = !sert.includes('viande') && !sert.includes('sansviande') ? sert.filter(x => x === 'vege' || x === 'vegan') : [];
   const regime = b.qui.filter(x => ['vege', 'vegan'].includes(x));
-  if (regime.length && !commun(regime, [a.cacher])) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}`);
+  if (regime.length && !regime.some(x => commun(REPAS_OK[x], hv))) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}`);
   else if (pref.length && !pref.includes(C)) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}`);
   else if (commun(b.qui, ['homme', 'femme', 'autre']) && !b.qui.includes('tous')) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}. Le formulaire hôte ne demande pas le genre`);
   else add('Hôte', 'ok', libelle('hote', 'compo', a));
@@ -229,8 +271,8 @@ export function evaluer(h, g, date, props) {
 
 // ---- Ce que l'autre partie voit. Les coordonnées ne sortent qu'après double accord.
 const prenom = n => n.split(/\s+/)[0];
-const VUE = { hote: ['age', 'compo', 'taille', 'types', 'obs', 'cacher', 'euros', 'desc', 'ambiance'], invite: ['age', 'etes', 'avec', 'types', 'obs', 'cacher', 'certif', 'euros', 'desc'] };
-const COURT = { age: 'Âge', compo: 'Reçoit en tant que', etes: 'Profil', avec: 'Vient', taille: 'Table', types: 'Rencontre', obs: 'Shabbat', cacher: 'Cacherout', certif: 'Certifications', euros: 'Participation', desc: 'En quelques mots', ambiance: 'Ambiance' };
+const VUE = { hote: ['age', 'compo', 'taille', 'types', 'obs', 'cacher', 'menus', 'euros', 'desc', 'ambiance'], invite: ['age', 'etes', 'avec', 'types', 'obs', 'cacher', 'certif', 'regime', 'euros', 'desc'] };
+const COURT = { age: 'Âge', compo: 'Reçoit en tant que', etes: 'Profil', avec: 'Vient', taille: 'Table', types: 'Rencontre', obs: 'Shabbat', cacher: 'Cacherout', menus: 'Repas possibles', regime: 'Régime', certif: 'Certifications', euros: 'Participation', desc: 'En quelques mots', ambiance: 'Ambiance' };
 export function vueAutre(p, complet) {
   if (!p) return null;
   return {
@@ -274,7 +316,7 @@ const clore = (db, id, motif, ctx) => db.list('props').filter(p => active(p) && 
 });
 
 const MEMBRE = {
-  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
+  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, echeance: echeance(p), piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
   modifier(db, p, { d }, ctx) {
     // L'adresse sert d'identifiant et entre dans le calcul du mot de passe : elle ne change pas ici.
     const net = { ...nettoyer(p.role, d), email: p.d.email };
@@ -290,6 +332,7 @@ const MEMBRE = {
     if (!ctx.verifier(String(ancien || ''), p.mdp)) non('Mot de passe actuel incorrect.');
     db.put('people', { ...p, mdp: ctx.chiffrer(mdpValide(mdp)), provisoire: false }); return { revoquer: p.id, qui: { role: 'membre', id: p.id } };
   },
+  reconduire(db, p, _, ctx) { db.put('people', { ...p, garde: ctx.jour, rappel: 0 }); return {}; },
   // Pièce d'identité : une image JPEG, uniquement si elle a été demandée, effacée dès la décision.
   deposer(db, p, { b64 }, ctx) {
     if (!['demandee', 'recue'].includes(p.verif.piece)) non("Aucune pièce d'identité n'est demandée.");
@@ -360,6 +403,7 @@ const ORGA = {
     const h = db.get('people', hote), g = db.get('people', invite);
     if (h?.role !== 'hote' || g?.role !== 'invite') non('Profil introuvable.', 404);
     if (h.statut !== 'valide' || g.statut !== 'valide') non('Les deux profils doivent être validés.');
+    if (expire(h, ctx.jour) || expire(g, ctx.jour)) non("Un des deux profils est arrivé à échéance et n'a pas été reconduit.");
     if (!vendredis(ctx.jour).includes(date)) non('Date hors calendrier.');
     const e = evaluer(h, g, date, db.list('props'));
     if (e.bloque) non('Moment ou nombre de places incompatible.');
@@ -373,7 +417,8 @@ const ORGA = {
 };
 
 const a = (t, k) => Object.prototype.hasOwnProperty.call(t, k) && t[k];
-export function agir(db, qui, action, args, ctx) {
+export function agir(base, qui, action, args, ctx) {
+  const db = { ...base, get: (t, id) => t === 'people' ? adapter(base.get(t, id)) : base.get(t, id), list: t => t === 'people' ? base.list(t).map(adapter) : base.list(t) };
   args = args && typeof args === 'object' ? args : {};
   if (a(PUBLIQUES, action)) return PUBLIQUES[action](db, null, args, ctx);
   if (a(MEMBRE, action)) {

@@ -1,9 +1,10 @@
 import { api, demo, deriver } from './api.js';
-import { FORMS, MOMENTS, champs, libelle, erreurs, evaluer, vendredis, aujourdhui, momentsHabituels, nomMoments, active, manque, MDP_MIN } from './core.js';
+import { FORMS, MOMENTS, champs, libelle, erreurs, evaluer, vendredis, aujourdhui, momentsHabituels, nomMoments, active, manque, echeance, expire, incomplet, MDP_MIN } from './core.js';
 
 const $ = s => document.querySelector(s), vue = $('#vue');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const jourLong = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/^1 /, '1er ');
+const jourAn = d => `${jourLong(d)} ${d.slice(0, 4)}`;
 const ETATS = { attente: 'En attente', confirmee: 'Confirmée', declinee: 'Déclinée', annulee: 'Annulée', nouveau: 'À confirmer', valide: 'Confirmé', suspendu: 'Suspendu' };
 const et = e => `<span class="et ${esc(e)}">${ETATS[e]}</span>`;
 let E = { qui: null, organisateur: "l'organisation", contact: '' }, moi = null, orga = null, code = null, motif = null;
@@ -50,7 +51,9 @@ const champ = (f, d, e) => {
   return `<div id="f-${f.id}"><label class="l" for="${f.id}">${f.l}${opt}</label>${aide}${f.t === 'long' ? `<textarea ${at} maxlength="2000">${esc(v)}</textarea>` : `<input ${at} maxlength="200" type="${{ cp: 'text', num: 'number' }[f.t] || f.t}"${f.t === 'cp' ? ' inputmode="numeric"' : ''}${f.t === 'num' ? ` min="${f.min}" max="${f.max}"` : ''} value="${esc(v)}"${f.id === 'email' && B.edition ? ' readonly' : ''}>${f.id === 'email' && B.edition ? `<p class="aide" style="margin-top:6px">Pour changer d'adresse, contactez ${esc(E.organisateur)}.</p>` : ''}`}${er}</div>`;
 };
 function formulaire(role, edition) {
-  if (B?.role !== role || !!B.edition !== !!edition) { B = { role, edition: !!edition, i: 0, d: edition ? structuredClone(moi.d) : {}, e: {} }; }
+  if (B?.role !== role || !!B.edition !== !!edition) { B = { role, edition: !!edition, i: 0, d: edition ? structuredClone(moi.d) : {}, e: {} };
+    // Une modification commence à la première page où il manque une réponse.
+    if (edition) { const m = FORMS[role].findIndex(x => Object.keys(erreurs(x.f, B.d)).length); if (m > 0) B.i = m; } }
   const S = FORMS[role], s = S[B.i], fin = B.i === S.length - 1;
   return `<div class="page etroit"><h1>${edition ? 'Modifier mes réponses' : role === 'hote' ? 'Recevoir Shabbat' : 'Être reçu Shabbat'}</h1>
 <ol class="avance">${S.map((x, i) => `<li class="${i <= B.i ? 'fait' : ''}"${i === B.i ? ' aria-current="step"' : ''}><span>${x.titre}</span></li>`).join('')}</ol>
@@ -90,6 +93,7 @@ const donnees = () => `<div class="page etroit"><h1>Vos données</h1>
 <div class="pan"><h2>Ce qui est demandé et pourquoi</h2><p>Votre identité, vos coordonnées, votre commune, vos disponibilités et vos pratiques, dans le seul but de proposer des rencontres compatibles. La pratique religieuse est une donnée sensible : elle n'est traitée qu'avec votre accord explicite (<a href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2#Article9">article 9 du RGPD</a>).</p></div>
 <div class="pan"><h2>Qui voit quoi</h2><dl><dt>L'organisation</dt><dd>Toutes vos réponses.</dd><dt>Votre référent</dt><dd>Il est contacté pour confirmer qu'il vous connaît. Il apprend donc votre inscription, mais ne voit pas vos réponses.</dd><dt>La personne proposée</dt><dd>Prénom, commune, tranche d'âge, pratiques et textes de présentation.</dd><dt>Après double accord</dt><dd>En plus : nom, e-mail, téléphone, synagogue.</dd><dt>Le public</dt><dd>Rien.</dd></dl></div>
 <div class="pan"><h2>Référent et pièce d'identité</h2><p>Un référent est demandé à chaque inscription, car des personnes en accueillent d'autres chez elles. Prévenez-le avant de donner son nom.</p><p>Une pièce d'identité n'est demandée que si un doute subsiste. Elle est déposée dans un dossier privé, lue par l'organisation seule et effacée dès la vérification, ou au bout de 30 jours. Seuls le résultat et la date sont gardés.</p></div>
+<div class="pan"><h2>Durée de conservation</h2><p>Votre profil est conservé un an. Vous êtes ensuite alerté dans votre espace, et par notification si vous l'avez activée, pour le reconduire ou le supprimer. En attendant votre choix, il n'est plus proposé. Sans réponse après 30 jours, l'organisation est prévenue pour vous contacter ou supprimer le profil.</p></div>
 <div class="pan"><h2>Hébergement</h2><p>Les données sont enregistrées chez Google (Sheets et Drive), dans un espace réservé à l'organisation. L'écran de l'application est hébergé par GitHub, qui ne reçoit aucune réponse. Les notifications passent par le service de votre navigateur, sans leur texte.</p></div>
 <div class="pan"><h2>Vos droits</h2><p>Depuis votre espace, vous pouvez corriger vos réponses, en obtenir une copie et supprimer votre compte. La suppression vaut retrait de votre accord et annule les rencontres en cours. Vous pouvez aussi saisir la <a href="https://www.cnil.fr/fr/plaintes">CNIL</a>.</p><dl><dt>Responsable</dt><dd>${esc(E.responsable)}</dd><dt>Contact</dt><dd>${esc(E.contact)}</dd></dl></div></div>`;
 
@@ -127,6 +131,10 @@ const panPiece = () => ({
   recue: '<p class="note">Votre pièce d\'identité est reçue. Elle sera effacée après vérification.</p>',
 })[moi.piece] || '';
 
+// ---------------------------------------------------------------- Échéance d'un an
+const boutonSuppr = m => `<button class="b s${m || ''}" data-a="suppr">${ui.sur === 'moi' ? 'Confirmer la suppression définitive' : 'Supprimer mon compte'}</button>`;
+const panEcheance = () => moi.echeance && aujourdhui() >= moi.echeance ? `<section class="note"><h2>Un an a passé</h2><p>Vos données sont conservées un an. Voulez-vous reconduire votre profil pour une année, ou le supprimer ? D'ici là, aucune nouvelle proposition ne vous sera faite.</p><p>Reconduire renouvelle votre accord à l'utilisation de vos réponses, y compris sur votre pratique religieuse.</p><div class="r"><button class="b" data-a="reconduire">Reconduire un an</button>${boutonSuppr()}</div></section>` : '';
+
 // ---------------------------------------------------------------- Espace membre
 const fiche = a => a ? `<dl>${a.lignes.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="doux">Cette personne a quitté le réseau.</p>';
 const proposition = p => {
@@ -142,12 +150,13 @@ const espace = () => {
   return `<div class="page"><h1>Bonjour ${esc(moi.d.nom.split(/\s+/)[0])}</h1>
 ${moi.provisoire ? '<p class="note">Votre mot de passe est provisoire. Changez-le dans « Mon compte ».</p>' : ''}
 ${moi.statut === 'nouveau' ? "<p class=\"note\">Votre inscription attend la confirmation de " + esc(E.organisateur) + ", qui contacte d'abord votre référent. Vous pouvez déjà indiquer vos dates.</p>" : moi.statut === 'suspendu' ? "<p class=\"note\">Votre profil est suspendu. Contactez l'organisation.</p>" : ''}
-${panPiece()}${panNotif()}
+${panEcheance()}${incomplet(moi) ? '<section class="note"><h2>Votre profil est à compléter</h2><p>Le régime alimentaire est maintenant séparé de la cacherout. Il manque une ou deux réponses.</p><div class="r"><a class="b" href="#modifier">Compléter</a></div></section>' : ''}${panPiece()}${panNotif()}
 <h2>Propositions</h2>${enCours.length ? enCours.map(proposition).join('') : '<p class="doux">Aucune proposition en cours. Indiquez vos dates ci-dessous.</p>'}
 <h2>Mes dates</h2><p class="doux">Cochez les moments où vous pouvez ${h ? 'recevoir' : 'venir'}. Chaque changement est enregistré.</p>
 <div class="cal">${vendredis(aujourdhui()).map(d => { const x = moi.dates[d]; return `<div data-date="${d}"><b>${jourLong(d)}</b><div class="mom">${MOMENTS.map(([k, l]) => `<label><input type="checkbox" id="d-${d}-${k}" value="${k}"${x?.m.includes(k) ? ' checked' : ''}>${l}</label>`).join('')}</div>${h ? `<label class="nb">Places <input type="number" id="n-${d}" min="1" max="20" value="${x?.n ?? moi.d.places}"></label>` : x ? '' : momentsHabituels(moi.d).length ? '<button class="b m s" data-a="habitude">Comme d\'habitude</button>' : ''}</div>`; }).join('')}</div>
 ${closes.length ? `<details><summary>Propositions closes (${closes.length})</summary><div class="page" style="padding:0">${closes.map(proposition).join('')}</div></details>` : ''}
-<h2>Mon compte</h2><div class="r"><a class="b s" href="#modifier">Modifier mes réponses</a><button class="b s" data-a="exporter">Copier toutes mes données</button><button class="b s" data-a="suppr">${ui.sur === 'moi' ? 'Confirmer la suppression définitive' : 'Supprimer mon compte'}</button></div>
+<h2>Mon compte</h2><div class="r"><a class="b s" href="#modifier">Modifier mes réponses</a><button class="b s" data-a="exporter">Copier toutes mes données</button>${moi.echeance && aujourdhui() >= moi.echeance ? '' : boutonSuppr()}</div>
+${moi.echeance && aujourdhui() < moi.echeance ? `<p class="doux">Profil conservé jusqu'au ${jourAn(moi.echeance)}. Vous pourrez alors le reconduire ou le supprimer.</p>` : ''}
 <details id="det-mdp"${moi.provisoire ? ' open' : ''}><summary>Changer de mot de passe</summary><form id="fm" class="pan"><div><label class="l" for="ancien">Mot de passe actuel</label><input id="ancien" type="password" autocomplete="current-password" required></div><div><label class="l" for="nouveau">Nouveau mot de passe (${MDP_MIN} caractères au minimum)</label><input id="nouveau" type="password" autocomplete="new-password" minlength="${MDP_MIN}" maxlength="200" required></div><div class="r"><button class="b m">Changer</button></div></form></details></div>`;
 };
 
@@ -155,7 +164,7 @@ ${closes.length ? `<details><summary>Propositions closes (${closes.length})</sum
 const crit = (cs, tous) => `<ul class="crit">${cs.filter(c => tous || c.s !== 'ok').map(c => `<li><b class="c-${c.s}">${c.k}</b><span>${esc(c.t)}</span></li>`).join('')}</ul>`;
 const compte = e => `<span class="petit"><b class="c-ok">${e.ok} concordants</b>, <b class="c-voir">${e.voir} à vérifier</b>${e.non ? `, <b class="c-non">${e.non} incompatible(s)</b>` : ''}</span>`;
 function rapprocher() {
-  const { people, props } = orga, V = people.filter(p => p.statut === 'valide'), ds = vendredis(aujourdhui());
+  const { people, props } = orga, V = people.filter(p => p.statut === 'valide' && !expire(p, aujourdhui())), ds = vendredis(aujourdhui());
   ui.date ??= ds.find(d => V.some(p => p.role === 'invite' && p.dates[d])) || ds[0];
   const d = ui.date, H = V.filter(p => p.role === 'hote' && p.dates[d]), G = V.filter(p => p.role === 'invite' && p.dates[d]);
   const bouton = (h, g, force) => `<button class="b m${force ? ' s' : ''}" data-a="proposer" data-h="${h.id}" data-g="${g.id}"${force ? ' data-force="1"' : ''}>${force ? 'Proposer malgré tout' : 'Proposer'}</button>`;
@@ -180,7 +189,7 @@ const verifs = p => { const v = p.verif, b = (a, k, l, s) => `<button class="b m
 <div><h4>Pièce d'identité : <span class="${{ ok: 'c-ok', demandee: 'c-voir', recue: 'c-voir' }[v.piece] || 'doux'}">${{ ok: 'vérifiée', demandee: 'demandée', recue: 'reçue' }[v.piece] || 'non demandée'}</span></h4>${v.piece === 'ok' ? `<p class="petit doux">Vérifiée le ${jourLong(v.pieceLe)}, image effacée.</p>` : ''}${vuePiece?.id === p.id ? `<img src="data:image/jpeg;base64,${esc(vuePiece.b64)}" alt="Pièce d'identité déposée">` : ''}<div class="r">${v.piece === 'recue' ? vuePiece?.id === p.id ? b('piece', 'ok', 'Conforme, effacer') + b('piece', 'demandee', 'Redemander', 1) : b('voir-piece', '', 'Voir la pièce') : v.piece === 'demandee' ? b('piece', '', 'Annuler la demande', 1) : b('piece', 'demandee', 'Demander une pièce', 1)}</div></div></div>`; };
 const profils = () => `<div class="r">${[['', 'Tous'], ['hote', 'Hôtes'], ['invite', 'Invités'], ['nouveau', 'À confirmer']].map(([k, l]) => `<button class="b m${ui.role === k ? '' : ' s'}" data-a="filtre" data-k="${k}" aria-pressed="${ui.role === k}">${l}</button>`).join('')}</div>
 ${orga.people.filter(p => !ui.role || p.role === ui.role || p.statut === ui.role).sort((a, b) => (b.statut === 'nouveau') - (a.statut === 'nouveau') || a.d.nom.localeCompare(b.d.nom)).map(p => `<article class="pan"><div class="tete"><h3>${esc(p.d.nom)}</h3>${et(p.statut)}</div><p>${p.role === 'hote' ? 'Hôte' : 'Invité'}, ${esc(p.d.commune)} (${esc(p.d.cp)}). ${esc(p.d.tel)}, ${esc(p.d.email)}</p>
-${verifs(p)}
+${expire(p, aujourdhui()) ? `<p class="note">Arrivé à échéance le ${jourAn(echeance(p))}. ${p.rappel === 3 ? 'Sans réponse depuis 30 jours : contactez la personne, puis supprimez le profil si elle ne donne pas suite.' : "En attente du choix de la personne : reconduire ou supprimer."}</p>` : ''}${verifs(p)}
 <details id="p-${p.id}"><summary>Toutes les réponses</summary><dl>${champs(p.role).slice(5).filter(f => !f.id.startsWith('ref_')).map(f => { const v = libelle(p.role, f.id, p.d); return v ? `<dt>${f.l}</dt><dd>${esc(v)}</dd>` : ''; }).join('')}</dl></details>
 <div><label class="l" for="note-${p.id}">Note interne</label><textarea id="note-${p.id}" data-note="${p.id}" style="min-height:60px">${esc(p.note)}</textarea></div>
 <div class="r">${p.statut === 'valide' ? '' : `<button class="b m" data-a="statut" data-v="valide" data-id="${p.id}"${manque(p) ? ' disabled' : ''}>Confirmer l'inscription</button>`}${p.statut === 'suspendu' ? '' : `<button class="b m s" data-a="statut" data-v="suspendu" data-id="${p.id}">Suspendre</button>`}<button class="b m s" data-a="recoder" data-id="${p.id}">Mot de passe provisoire</button><button class="b m s" data-a="effacer" data-id="${p.id}">${ui.sur === p.id ? 'Confirmer la suppression' : 'Supprimer'}</button></div>${p.statut !== 'valide' && manque(p) ? `<p class="doux petit">Confirmation impossible pour l'instant. ${manque(p)}</p>` : ''}</article>`).join('') || '<p class="doux">Aucun profil.</p>'}`;
@@ -237,6 +246,7 @@ const CLIC = {
   'motif-non'() { motif = null; dessiner(); },
   decliner: x => maj('repondre', { id: x.id, oui: false, motif: $('#motif').value }, 'Proposition déclinée.'),
   annuler: x => maj('annuler', { id: x.id, motif: $('#motif').value }, 'Rencontre annulée.'),
+  reconduire: () => maj('reconduire', {}, 'Profil reconduit pour un an.'),
   habitude: (x, b) => maj('dates', { date: b.closest('[data-date]').dataset.date, m: momentsHabituels(moi.d) }),
   async exporter() { copier(JSON.stringify(await api('exporter'), null, 2)); },
   async suppr() { if (ui.sur !== 'moi') { ui.sur = 'moi'; return dessiner(); } ui.sur = null; await api('supprimer'); E.qui = null; abo = null; aller('accueil'); avis('Compte supprimé.'); },
