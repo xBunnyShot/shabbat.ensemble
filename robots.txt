@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://shabbat.ayeka.net/sitemap.xml

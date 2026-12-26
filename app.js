@@ -1,5 +1,5 @@
 import { api, demo, deriver } from './api.js';
-import { FORMS, MOMENTS, champs, libelle, erreurs, evaluer, vendredis, aujourdhui, momentsHabituels, nomMoments, active, manque, echeance, expire, incomplet, MDP_MIN } from './core.js';
+import { FORMS, MOMENTS, champs, libelle, erreurs, evaluer, vendredis, aujourdhui, momentsHabituels, nomMoments, active, manque, echeance, expire, incomplet, lieu, SEUIL, MDP_MIN } from './core.js';
 
 const $ = s => document.querySelector(s), vue = $('#vue');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -8,12 +8,12 @@ const jourAn = d => `${jourLong(d)} ${d.slice(0, 4)}`;
 const ETATS = { attente: 'En attente', confirmee: 'Confirmée', declinee: 'Déclinée', annulee: 'Annulée', nouveau: 'À confirmer', valide: 'Confirmé', suspendu: 'Suspendu' };
 const et = e => `<span class="et ${esc(e)}">${ETATS[e]}</span>`;
 let E = { qui: null, organisateur: "l'organisation", contact: '' }, moi = null, orga = null, code = null, motif = null;
-const ui = { onglet: 'rapprocher', date: null, role: '', sur: null };
+const ui = { onglet: 'rapprocher', date: null, role: '', sur: null, mois: 0 };
 
 // Brouillon du formulaire : dans l'onglet seulement, effacé à sa fermeture.
 let B = null;
-const garder = () => { try { B ? sessionStorage.setItem('brouillon', JSON.stringify({ ...B, mdp: undefined })) : sessionStorage.removeItem('brouillon'); } catch {} };
-try { B = JSON.parse(sessionStorage.getItem('brouillon')); } catch {}
+const garder = () => { try { B ? sessionStorage.setItem('brouillon6', JSON.stringify({ ...B, mdp: undefined })) : sessionStorage.removeItem('brouillon6'); } catch {} };
+try { B = JSON.parse(sessionStorage.getItem('brouillon6')); } catch {}
 
 let minuteur;
 const avis = t => { $('#avis').textContent = t; clearTimeout(minuteur); minuteur = setTimeout(() => $('#avis').textContent = '', 5000); };
@@ -43,39 +43,56 @@ const accueil = () => `<div class="une"><div><h1>Personne ne devrait avoir à pa
 const champ = (f, d, e) => {
   const v = d[f.id], er = e[f.id] ? `<p class="err" id="e-${f.id}">${e[f.id]}</p>` : '', ds = e[f.id] ? ` aria-describedby="e-${f.id}" aria-invalid="true"` : '';
   const aide = f.aide ? `<p class="aide">${f.aide}</p>` : '', opt = f.req ? '' : ' <span class="doux petit">(facultatif)</span>';
-  if (f.t === 'one' || f.t === 'many') {
-    const os = f.autre ? [...f.o, ['autre', 'Autre']] : f.o, est = x => f.t === 'one' ? v === x : (v || []).includes(x);
-    return `<fieldset id="f-${f.id}"${ds}><legend>${f.l}${opt}${f.t === 'many' ? ' <span class="doux petit">Plusieurs réponses possibles</span>' : ''}</legend>${aide}<div class="choix">${os.map(([k, l]) => `<label><input type="${f.t === 'one' ? 'radio' : 'checkbox'}" name="${f.id}" id="${f.id}-${k}" value="${k}"${est(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>${f.autre ? `<input name="${f.id}_autre" id="${f.id}_autre" aria-label="Précisez : ${esc(f.l)}" placeholder="Précisez" maxlength="300" value="${esc(d[f.id + '_autre'])}"${est('autre') ? '' : ' hidden'}>` : ''}${er}</fieldset>`;
+  if (f.t === 'many') {
+    const os = [...f.o, ['autre', 'Autre']], est = x => (v || []).includes(x);
+    return `<fieldset id="f-${f.id}"${ds}><legend>${f.l}${opt} <span class="doux petit">Plusieurs réponses possibles</span></legend>${aide}<div class="choix">${os.map(([k, l]) => `<label><input type="checkbox" name="${f.id}" id="${f.id}-${k}" value="${k}"${est(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div><input name="${f.id}_autre" id="${f.id}_autre" aria-label="Précisez : ${esc(f.l)}" placeholder="Précisez" maxlength="300" value="${esc(d[f.id + '_autre'])}"${est('autre') ? '' : ' hidden'}>${er}</fieldset>`;
   }
   const at = `id="${f.id}" name="${f.id}"${ds}${f.ac ? ` autocomplete="${f.ac}"` : ''}`;
   return `<div id="f-${f.id}"><label class="l" for="${f.id}">${f.l}${opt}</label>${aide}${f.t === 'long' ? `<textarea ${at} maxlength="2000">${esc(v)}</textarea>` : `<input ${at} maxlength="200" type="${{ cp: 'text', num: 'number' }[f.t] || f.t}"${f.t === 'cp' ? ' inputmode="numeric"' : ''}${f.t === 'num' ? ` min="${f.min}" max="${f.max}"` : ''} value="${esc(v)}"${f.id === 'email' && B.edition ? ' readonly' : ''}>${f.id === 'email' && B.edition ? `<p class="aide" style="margin-top:6px">Pour changer d'adresse, contactez ${esc(E.organisateur)}.</p>` : ''}`}${er}</div>`;
 };
+// ---------------------------------------------------------------- Calendrier, commun à l'inscription et à l'espace membre
+const nomMois = m => { const t = new Date(m + '-15T12:00:00Z').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }); return t[0].toUpperCase() + t.slice(1); };
+const decale = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+function calendrier(role, d, dates) {
+  const V = vendredis(aujourdhui()), M = [...new Set(V.map(x => x.slice(0, 7)))], i = ui.mois = Math.min(ui.mois, M.length - 1), h = role === 'hote';
+  // Une ligne par semaine dont le vendredi tombe dans le mois affiché.
+  const c = (x, m) => `<span${x.slice(0, 7) === m ? '' : ' class="hors"'}>${+x.slice(8)}</span>`;
+  const semaine = (v, m) => `<div class="sem">${[-4, -3, -2, -1].map(n => c(decale(v, n), m)).join('')}<button type="button" data-a="jour" data-d="${v}" aria-pressed="${!!dates[v]}" aria-label="Shabbat du ${jourLong(v)}">${c(v, m)}${c(decale(v, 1), m)}</button>${c(decale(v, 2), m)}</div>`;
+  const nav = (k, l, t) => `<button type="button" class="b m s" data-a="mois" data-k="${k}" aria-label="${t}"${M[k] ? '' : ' disabled'}>${l}</button>`;
+  const choisies = V.filter(x => dates[x]);
+  return `<div class="agenda"><div class="mois"><div class="tete">${nav(i - 1, '&#8592;', 'Mois précédent')}<b aria-live="polite">${nomMois(M[i])}</b>${nav(i + 1, '&#8594;', 'Mois suivant')}</div><div class="sem js" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>${V.filter(x => x.startsWith(M[i])).map(v => semaine(v, M[i])).join('')}</div>
+<div><h3>${choisies.length ? `${choisies.length} Shabbat choisi${choisies.length > 1 ? 's' : ''}` : 'Aucune date choisie'}</h3>${choisies.length ? '' : `<p class="doux">Touchez un Shabbat dans le calendrier, puis précisez les moments où vous pouvez ${h ? 'recevoir' : 'venir'}.</p>`}
+<div class="cal">${choisies.map(x => `<div data-date="${x}"><b>${jourLong(x)}</b><div class="mom">${MOMENTS.map(([k, l]) => `<label><input type="checkbox" id="d-${x}-${k}" value="${k}"${dates[x].m.includes(k) ? ' checked' : ''}>${l}</label>`).join('')}</div>${h ? `<label class="nb">Places <input type="number" id="n-${x}" min="1" max="20" value="${dates[x].n}"></label>` : ''}</div>`).join('')}</div></div></div>`;
+}
+// Un Shabbat ajouté reprend les moments habituels de la personne.
+const parDefaut = (role, d) => { const m = momentsHabituels(d), n = +d.places; return { m: m.length ? m : ['ven'], ...(role === 'hote' && { n: n >= 1 && n <= 20 ? n : 1 }) }; };
+// En modification, les dates se règlent dans l'espace, pas dans le formulaire.
+const etapesDe = (role, edition) => FORMS[role].filter(x => !edition || !x.dates);
 function formulaire(role, edition) {
-  if (B?.role !== role || !!B.edition !== !!edition) { B = { role, edition: !!edition, i: 0, d: edition ? structuredClone(moi.d) : {}, e: {} };
+  if (B?.role !== role || !!B.edition !== !!edition) { B = { role, edition: !!edition, i: 0, d: edition ? structuredClone(moi.d) : {}, dates: {}, e: {} }; ui.mois = 0;
     // Une modification commence à la première page où il manque une réponse.
-    if (edition) { const m = FORMS[role].findIndex(x => Object.keys(erreurs(x.f, B.d)).length); if (m > 0) B.i = m; } }
-  const S = FORMS[role], s = S[B.i], fin = B.i === S.length - 1;
+    if (edition) { const m = etapesDe(role, 1).findIndex(x => Object.keys(erreurs(x.f, B.d)).length); if (m > 0) B.i = m; } }
+  const S = etapesDe(role, edition), s = S[B.i], fin = B.i === S.length - 1;
   return `<div class="page etroit"><h1>${edition ? 'Modifier mes réponses' : role === 'hote' ? 'Recevoir Shabbat' : 'Être reçu Shabbat'}</h1>
 <ol class="avance">${S.map((x, i) => `<li class="${i <= B.i ? 'fait' : ''}"${i === B.i ? ' aria-current="step"' : ''}><span>${x.titre}</span></li>`).join('')}</ol>
-<form id="form" novalidate>${s.aide ? `<p class="note">${s.aide}</p>` : ''}${s.f.map(f => champ(f, B.d, B.e)).join('')}
+<form id="form" novalidate>${s.aide ? `<p class="note">${s.aide}</p>` : ''}${s.dates ? calendrier(role, B.d, B.dates) : s.f.map(f => champ(f, B.d, B.e)).join('')}
 ${fin && !edition ? `<div id="f-_mdp"><label class="l" for="_mdp">Choisissez un mot de passe</label><p class="aide">${MDP_MIN} caractères au minimum. Un e-mail de confirmation partira à ${esc(B.d.email)}.</p><input id="_mdp" name="_mdp" type="password" autocomplete="new-password" maxlength="200" value="${esc(B.mdp)}">${B.e._mdp ? `<p class="err">${B.e._mdp}</p>` : ''}</div><div class="note"><h3>Votre accord</h3><p>Vos réponses révèlent vos convictions religieuses. Elles servent uniquement à vous proposer des rencontres. L'organisation les lit en entier et contacte votre référent ; la personne proposée voit votre prénom, votre commune et vos pratiques ; vos coordonnées ne lui sont transmises qu'après votre accord mutuel. <a href="#donnees">Vos données</a></p>
 <label class="coche"><input type="checkbox" name="_accord" id="_accord"${B.accord ? ' checked' : ''}><span>J'accepte que mes réponses, y compris sur ma pratique religieuse, soient utilisées pour ces mises en relation.</span></label><label class="coche"><input type="checkbox" name="_majeur" id="_majeur"${B.majeur ? ' checked' : ''}><span>J'ai 18 ans ou plus.</span></label>${B.e._ ? `<p class="err">${B.e._}</p>` : ''}</div>` : ''}
 <div class="r">${B.i ? '<button type="button" class="b s" data-a="recule">Retour</button>' : ''}<button class="b">${!fin ? 'Continuer' : edition ? 'Enregistrer' : "S'inscrire"}</button>${edition ? '<a class="b s" href="#mon-espace" data-a="jeter">Abandonner</a>' : ''}</div></form></div>`;
 }
 const lireForm = () => {
   if (!B || !$('#form')) return;
-  for (const f of FORMS[B.role][B.i].f) {
-    if (f.t === 'one') B.d[f.id] = $(`[name="${f.id}"]:checked`)?.value;
-    else if (f.t === 'many') B.d[f.id] = [...document.querySelectorAll(`[name="${f.id}"]:checked`)].map(x => x.value);
+  for (const f of etapesDe(B.role, B.edition)[B.i].f) {
+    if (f.t === 'many') B.d[f.id] = [...document.querySelectorAll(`[name="${f.id}"]:checked`)].map(x => x.value);
     else B.d[f.id] = $('#' + f.id).value.trim();
-    if (f.autre) B.d[f.id + '_autre'] = $(`#${f.id}_autre`).value;
+    if (f.t === 'many') B.d[f.id + '_autre'] = $(`#${f.id}_autre`).value;
   }
   if ($('#_accord')) { B.accord = $('#_accord').checked; B.majeur = $('#_majeur').checked; B.mdp = $('#_mdp').value; }
   garder();
 };
 async function soumettre() {
   lireForm();
-  const S = FORMS[B.role]; B.e = erreurs(S[B.i].f, B.d);
+  const S = etapesDe(B.role, B.edition); B.e = erreurs(S[B.i].f, B.d);
   const fin = B.i === S.length - 1;
   if (fin && !B.edition && !(B.accord && B.majeur)) B.e._ = 'Les deux cases sont nécessaires pour vous inscrire.';
   if (fin && !B.edition && (B.mdp || '').length < MDP_MIN) B.e = { _mdp: `${MDP_MIN} caractères au minimum.`, ...B.e };
@@ -83,7 +100,7 @@ async function soumettre() {
   if (!fin) { B.i++; garder(); dessiner(); haut(); return; }
   if (B.edition) { await api('modifier', { d: B.d }); B = null; garder(); avis('Réponses enregistrées.'); return aller('mon-espace'); }
   const adresse = B.d.email.trim();
-  await api('inscrire', { role: B.role, d: B.d, accord: B.accord, majeur: B.majeur, mdp: await deriver(B.d.email, B.mdp) });
+  await api('inscrire', { role: B.role, d: B.d, dates: B.dates, accord: B.accord, majeur: B.majeur, mdp: await deriver(B.d.email, B.mdp) });
   B = null; garder(); if (demo) demo.notes(); envoyeA = adresse; aller('verifier');
 }
 
@@ -96,11 +113,11 @@ const oublie = () => `<div class="page etroit"><h1>Mot de passe oublié</h1><p>S
 const nouveau = () => `<div class="page etroit"><h1>Nouveau mot de passe</h1><form id="nv">${champMail}<div><label class="l" for="mdp">Nouveau mot de passe (${MDP_MIN} caractères au minimum)</label><input id="mdp" type="password" autocomplete="new-password" minlength="${MDP_MIN}" maxlength="200" required></div><div class="r"><button class="b">Enregistrer et entrer</button></div></form></div>`;
 const installation = () => `<div class="page etroit"><h1>Accès de l'organisation</h1><p>Le code d'installation figure dans le journal du serveur. Il ne sert qu'une fois.</p><form id="in"><div><label class="l" for="i-code">Code d'installation</label><input id="i-code" autocomplete="off" required></div><div><label class="l" for="i-email">Adresse e-mail</label><input id="i-email" type="email" autocomplete="username" required></div><div><label class="l" for="i-mdp">Mot de passe (16 caractères au minimum)</label><input id="i-mdp" type="password" autocomplete="new-password" minlength="16" required></div><div class="r"><button class="b">Créer l'accès</button></div></form></div>`;
 const donnees = () => `<div class="page etroit"><h1>Vos données</h1>
-<div class="pan"><h2>Ce qui est demandé et pourquoi</h2><p>Votre identité, vos coordonnées, votre commune, vos disponibilités et vos pratiques, dans le seul but de proposer des rencontres compatibles. La pratique religieuse est une donnée sensible : elle n'est traitée qu'avec votre accord explicite (<a href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2#Article9">article 9 du RGPD</a>).</p></div>
-<div class="pan"><h2>Qui voit quoi</h2><dl><dt>L'organisation</dt><dd>Toutes vos réponses.</dd><dt>Votre référent</dt><dd>Il est contacté pour confirmer qu'il vous connaît. Il apprend donc votre inscription, mais ne voit pas vos réponses.</dd><dt>La personne proposée</dt><dd>Prénom, commune, tranche d'âge, pratiques et textes de présentation.</dd><dt>Après double accord</dt><dd>En plus : nom, e-mail, téléphone, synagogue.</dd><dt>Le public</dt><dd>Rien.</dd></dl></div>
+<div class="pan"><h2>Ce qui est demandé et pourquoi</h2><p>Votre identité, vos coordonnées, votre commune et votre quartier, vos disponibilités et vos pratiques, dans le seul but de proposer des rencontres compatibles. La pratique religieuse est une donnée sensible : elle n'est traitée qu'avec votre accord explicite (<a href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2#Article9">article 9 du RGPD</a>).</p></div>
+<div class="pan"><h2>Qui voit quoi</h2><dl><dt>L'organisation</dt><dd>Toutes vos réponses, dont votre quartier et, si vous la donnez après la confirmation, votre adresse exacte.</dd><dt>Votre référent</dt><dd>Il est contacté pour confirmer qu'il vous connaît. Il apprend donc votre inscription, mais ne voit pas vos réponses.</dd><dt>La personne proposée</dt><dd>Prénom, commune, tranche d'âge, pratiques et textes de présentation.</dd><dt>Après double accord</dt><dd>En plus : nom, e-mail, téléphone, synagogue. L'invité voit aussi l'adresse de l'hôte, si elle est renseignée.</dd><dt>Le public</dt><dd>Rien.</dd></dl></div>
 <div class="pan"><h2>Référent et pièce d'identité</h2><p>Un référent est demandé à chaque inscription, car des personnes en accueillent d'autres chez elles. Prévenez-le avant de donner son nom.</p><p>Une pièce d'identité n'est demandée que si un doute subsiste. Elle est déposée dans un dossier privé, lue par l'organisation seule et effacée dès la vérification, ou au bout de 30 jours. Seuls le résultat et la date sont gardés.</p></div>
 <div class="pan"><h2>Durée de conservation</h2><p>Votre profil est conservé un an. Vous êtes ensuite alerté dans votre espace, par e-mail, et par notification si vous l'avez activée, pour le reconduire ou le supprimer. En attendant votre choix, il n'est plus proposé. Sans réponse après 30 jours, l'organisation est prévenue pour vous contacter ou supprimer le profil.</p></div>
-<div class="pan"><h2>Hébergement</h2><p>Les données sont enregistrées chez Google (Sheets et Drive), dans un espace réservé à l'organisation. L'écran de l'application est hébergé par GitHub, qui ne reçoit aucune réponse. Les notifications passent par le service de votre navigateur, sans leur texte. Les e-mails partent du compte Google de l'organisation, sans nom ni pratique religieuse.</p></div>
+<div class="pan"><h2>Hébergement</h2><p>Les données sont enregistrées chez Google (Sheets et Drive), dans un espace réservé à l'organisation. L'écran de l'application est hébergé par GitHub, qui ne reçoit aucune réponse. Les notifications passent par le service de votre navigateur, sans leur texte. Les e-mails partent du compte Google de l'organisation, sans nom ni pratique religieuse. Pour vérifier une distance, l'organisation peut ouvrir Google Maps avec les deux adresses ou quartiers, sans les noms.</p></div>
 <div class="pan"><h2>Vos droits</h2><p>Depuis votre espace, vous pouvez corriger vos réponses, en obtenir une copie et supprimer votre compte. La suppression vaut retrait de votre accord et annule les rencontres en cours. Vous pouvez aussi saisir la <a href="https://www.cnil.fr/fr/plaintes">CNIL</a>.</p><dl><dt>Responsable</dt><dd>${esc(E.responsable)}</dd><dt>Contact</dt><dd>${esc(E.contact)}</dd></dl></div></div>`;
 
 // ---------------------------------------------------------------- Notifications et installation
@@ -147,19 +164,20 @@ const proposition = p => {
   const a = p.autre, qui = a ? `${esc(a.prenom)}, ${esc(a.commune)}` : 'Profil supprimé', passe = p.date < aujourdhui();
   const saisie = motif?.id === p.id ? `<div class="note"><label class="l" for="motif">Une raison à transmettre à l'organisation ? <span class="doux petit">(facultatif, non montré à l'autre personne)</span></label><textarea id="motif" maxlength="500"></textarea><div class="r"><button class="b m" data-a="${motif.a}" data-id="${p.id}">${motif.a === 'decliner' ? 'Décliner' : 'Annuler la rencontre'}</button><button class="b m s" data-a="motif-non">Retour</button></div></div>` : '';
   return `<article class="pan"><div class="tete"><h3>${qui}</h3>${et(p.etat)}</div><p>Shabbat du ${jourLong(p.date)} : ${nomMoments(p.moments).toLowerCase()}${p.cote === 'hote' ? `, ${p.nb} personne(s)` : ''}.</p>
-${p.etat === 'confirmee' && a ? `<div class="note"><h3>${esc(a.nom)}</h3><p>${esc(a.tel)}<br>${esc(a.email)}</p>${a.syna ? `<p>Synagogue : ${esc(a.syna)}</p>` : ''}<p>Contactez-vous avant Shabbat pour fixer l'adresse et l'heure.</p></div>` : ''}
+${p.etat === 'confirmee' && a ? `<div class="note"><h3>${esc(a.nom)}</h3><p>${esc(a.tel)}<br>${esc(a.email)}</p>${a.syna ? `<p>Synagogue : ${esc(a.syna)}</p>` : ''}${a.adresse ? `<p>Adresse : ${esc(a.adresse)}, ${esc(a.commune)}</p>` : ''}<p>Contactez-vous avant Shabbat pour ${a.adresse ? "fixer l'heure" : "fixer l'adresse et l'heure"}.</p></div>` : ''}
 ${active(p) ? fiche(a) : `<details><summary>Voir le profil</summary>${fiche(a)}</details>`}
-${saisie || (p.etat === 'attente' && !passe ? p.maReponse ? `<p class="doux">Vous avez accepté. L'autre personne doit encore répondre.</p><div class="r"><button class="b m s" data-a="motif" data-k="annuler" data-id="${p.id}">Revenir sur mon accord</button></div>` : `<div class="r"><button class="b" data-a="accepter" data-id="${p.id}">Accepter</button><button class="b s" data-a="motif" data-k="decliner" data-id="${p.id}">Décliner</button></div><p class="doux petit">Si vous acceptez tous les deux, votre nom, téléphone et e-mail seront transmis.</p>` : p.etat === 'confirmee' && !passe ? `<div class="r"><button class="b m s" data-a="motif" data-k="annuler" data-id="${p.id}">Annuler la rencontre</button></div>` : '')}</article>`;
+${saisie || (p.etat === 'attente' && !passe ? p.maReponse ? `<p class="doux">Vous avez accepté. L'autre personne doit encore répondre.</p><div class="r"><button class="b m s" data-a="motif" data-k="annuler" data-id="${p.id}">Revenir sur mon accord</button></div>` : `<div class="r"><button class="b" data-a="accepter" data-id="${p.id}">Accepter</button><button class="b s" data-a="motif" data-k="decliner" data-id="${p.id}">Décliner</button></div><p class="doux petit">Si vous acceptez tous les deux, votre nom, téléphone${p.cote === 'hote' ? ', adresse' : ''} et e-mail seront transmis.</p>` : p.etat === 'confirmee' && !passe ? `<div class="r"><button class="b m s" data-a="motif" data-k="annuler" data-id="${p.id}">Annuler la rencontre</button></div>` : '')}</article>`;
 };
+const panAdresse = () => moi.statut !== 'valide' && !moi.adresse ? '' : `<section class="${moi.adresse ? 'pan' : 'note'}"><h2>Adresse exacte</h2><p>${moi.role === 'hote' ? "Elle sert à l'organisation pour vérifier le trajet, et n'est transmise à un invité qu'après votre accord à tous les deux." : "Elle sert uniquement à l'organisation, pour vérifier le trajet. Elle n'est jamais transmise à l'hôte."}</p><form id="ad"><label class="l" for="adresse">Numéro et rue, à ${esc(moi.d.commune)} (${esc(moi.d.cp)})</label><input id="adresse" autocomplete="street-address" maxlength="200" value="${esc(moi.adresse)}"><div class="r"><button class="b m">Enregistrer</button></div></form></section>`;
 const espace = () => {
   const h = moi.role === 'hote', enCours = moi.props.filter(active), closes = moi.props.filter(p => !active(p));
   return `<div class="page"><h1>Bonjour ${esc(moi.d.nom.split(/\s+/)[0])}</h1>
 ${moi.provisoire ? '<p class="note">Votre mot de passe est provisoire. Changez-le dans « Mon compte ».</p>' : ''}
 ${moi.statut === 'nouveau' ? "<p class=\"note\">Votre inscription attend la confirmation de " + esc(E.organisateur) + ", qui contacte d'abord votre référent. Vous pouvez déjà indiquer vos dates.</p>" : moi.statut === 'suspendu' ? "<p class=\"note\">Votre profil est suspendu. Contactez l'organisation.</p>" : ''}
-${panEcheance()}${incomplet(moi) ? '<section class="note"><h2>Votre profil est à compléter</h2><p>Le régime alimentaire est maintenant séparé de la cacherout. Il manque une ou deux réponses.</p><div class="r"><a class="b" href="#modifier">Compléter</a></div></section>' : ''}${panPiece()}${panNotif()}
+${panEcheance()}${incomplet(moi) ? '<section class="note"><h2>Votre profil est à compléter</h2><p>Le questionnaire a changé, notamment pour mieux vérifier les distances. Il manque une ou plusieurs réponses.</p><div class="r"><a class="b" href="#modifier">Compléter</a></div></section>' : ''}${panPiece()}${panAdresse()}${panNotif()}
 <h2>Propositions</h2>${enCours.length ? enCours.map(proposition).join('') : '<p class="doux">Aucune proposition en cours. Indiquez vos dates ci-dessous.</p>'}
-<h2>Mes dates</h2><p class="doux">Cochez les moments où vous pouvez ${h ? 'recevoir' : 'venir'}. Chaque changement est enregistré.</p>
-<div class="cal">${vendredis(aujourdhui()).map(d => { const x = moi.dates[d]; return `<div data-date="${d}"><b>${jourLong(d)}</b><div class="mom">${MOMENTS.map(([k, l]) => `<label><input type="checkbox" id="d-${d}-${k}" value="${k}"${x?.m.includes(k) ? ' checked' : ''}>${l}</label>`).join('')}</div>${h ? `<label class="nb">Places <input type="number" id="n-${d}" min="1" max="20" value="${x?.n ?? moi.d.places}"></label>` : x ? '' : momentsHabituels(moi.d).length ? '<button class="b m s" data-a="habitude">Comme d\'habitude</button>' : ''}</div>`; }).join('')}</div>
+<h2>Mes dates</h2><p class="doux">Touchez un Shabbat pour l'ajouter ou le retirer. Chaque changement est enregistré.</p>
+${calendrier(moi.role, moi.d, moi.dates)}
 ${closes.length ? `<details><summary>Propositions closes (${closes.length})</summary><div class="page" style="padding:0">${closes.map(proposition).join('')}</div></details>` : ''}
 <h2>Mon compte</h2><div class="r"><a class="b s" href="#modifier">Modifier mes réponses</a><button class="b s" data-a="exporter">Copier toutes mes données</button>${moi.echeance && aujourdhui() >= moi.echeance ? '' : boutonSuppr()}</div>
 ${moi.echeance && aujourdhui() < moi.echeance ? `<p class="doux">Profil conservé jusqu'au ${jourAn(moi.echeance)}. Vous pourrez alors le reconduire ou le supprimer.</p>` : ''}
@@ -168,7 +186,8 @@ ${moi.echeance && aujourdhui() < moi.echeance ? `<p class="doux">Profil conserv�
 
 // ---------------------------------------------------------------- Organisation
 const crit = (cs, tous) => `<ul class="crit">${cs.filter(c => tous || c.s !== 'ok').map(c => `<li><b class="c-${c.s}">${c.k}</b><span>${esc(c.t)}</span></li>`).join('')}</ul>`;
-const compte = e => `<span class="petit"><b class="c-ok">${e.ok} concordants</b>, <b class="c-voir">${e.voir} à vérifier</b>${e.non ? `, <b class="c-non">${e.non} incompatible(s)</b>` : ''}</span>`;
+const compte = e => `<span class="petit"><b>${e.pct} % de correspondance</b> : <b class="c-ok">${e.ok} concordants</b>, <b class="c-voir">${e.voir} à vérifier</b>${e.non ? `, <b class="c-non">${e.non} incompatible(s)</b>` : ''}</span>`;
+const trajet = (h, g) => `<a class="petit" target="_blank" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;origin=${encodeURIComponent(lieu(g))}&amp;destination=${encodeURIComponent(lieu(h))}&amp;travelmode=${[].concat(g.d.trajet).some(x => x[0] === 'p') ? 'walking' : 'transit'}">Vérifier le trajet sur Google Maps</a> <span class="petit doux">(${h.adresse && g.adresse ? 'adresses exactes' : 'approximatif, adresse exacte manquante'})</span>`;
 function rapprocher() {
   const { people, props } = orga, V = people.filter(p => p.statut === 'valide' && !expire(p, aujourdhui())), ds = vendredis(aujourdhui());
   ui.date ??= ds.find(d => V.some(p => p.role === 'invite' && p.dates[d])) || ds[0];
@@ -178,10 +197,12 @@ function rapprocher() {
 ${G.length ? '' : '<p class="note">Aucun invité confirmé n\'a indiqué cette date.</p>'}
 ${G.map(g => {
     const pris = props.filter(p => active(p) && p.invite === g.id && p.date === d).flatMap(p => p.moments), reste = g.dates[d].m.filter(m => !pris.includes(m));
-    const R = H.map(h => ({ h, e: evaluer(h, g, d, props) })).sort((a, b) => a.e.non - b.e.non || a.e.voir - b.e.voir), bons = R.filter(x => !x.e.non), autres = R.filter(x => x.e.non);
+    const R = H.map(h => ({ h, e: evaluer(h, g, d, props) })).sort((a, b) => b.e.pct - a.e.pct), sans = R.filter(x => !x.e.non), bons = sans.filter(x => x.e.pct >= SEUIL), faibles = sans.filter(x => x.e.pct < SEUIL), autres = R.filter(x => x.e.non);
+    const carte = ({ h, e }) => `<article><div class="tete"><h3>${esc(h.d.nom)}</h3>${bouton(h, g)}</div><p class="petit">${esc(h.d.commune)}. ${nomMoments(e.moments)}. ${compte(e)}</p>${crit(e.criteres)}<p>${trajet(h, g)}</p><details><summary>Tous les critères</summary>${crit(e.criteres, 1)}</details></article>`;
     return `<section class="paire"><div><h3>${esc(g.d.nom)}</h3><p>${esc(g.d.commune)} (${esc(g.d.cp)}), ${g.d.nb} personne(s)</p><p>${nomMoments(g.dates[d].m)}</p>${pris.length ? `<p>Déjà proposé : ${nomMoments(pris).toLowerCase()}</p>` : ''}${g.d.desc ? `<p>${esc(g.d.desc)}</p>` : ''}</div><div class="hotes">${!reste.length ? '<article><p class="doux">Tous ses moments ont une proposition en cours ou confirmée.</p></article>' : `
-${bons.map(({ h, e }) => `<article><div class="tete"><h3>${esc(h.d.nom)}</h3>${bouton(h, g)}</div><p class="petit">${esc(h.d.commune)}. ${nomMoments(e.moments)}. ${compte(e)}</p>${crit(e.criteres)}<details><summary>Tous les critères</summary>${crit(e.criteres, 1)}</details></article>`).join('') || '<article><p>Aucun hôte sans incompatibilité à cette date.</p></article>'}
-${autres.length ? `<details><summary>Hôtes écartés (${autres.length})</summary><div class="hotes">${autres.map(({ h, e }) => `<article style="padding-inline:0"><div class="tete"><h3>${esc(h.d.nom)}</h3>${e.bloque ? '' : bouton(h, g, 1)}</div>${crit(e.criteres)}</article>`).join('')}</div></details>` : ''}`}</div></section>`;
+${bons.map(carte).join('') || `<article><p>Aucun hôte à ${SEUIL} % ou plus, sans incompatibilité, à cette date.</p></article>`}
+${faibles.length ? `<details><summary>Moins de ${SEUIL} % de correspondance (${faibles.length})</summary><div class="hotes">${faibles.map(carte).join('')}</div></details>` : ''}
+${autres.length ? `<details><summary>Hôtes écartés (${autres.length})</summary><div class="hotes">${autres.map(({ h, e }) => `<article style="padding-inline:0"><div class="tete"><h3>${esc(h.d.nom)}</h3>${e.bloque ? '' : bouton(h, g, 1)}</div><p class="petit"><b>${e.pct} % de correspondance</b></p>${crit(e.criteres)}</article>`).join('')}</div></details>` : ''}`}</div></section>`;
   }).join('')}`;
 }
 const propositions = () => {
@@ -191,10 +212,10 @@ const propositions = () => {
 };
 let vuePiece = null;
 const verifs = p => { const v = p.verif, b = (a, k, l, s) => `<button class="b m${s ? ' s' : ''}" data-a="${a}" data-k="${k}" data-id="${p.id}">${l}</button>`, R = k => esc(libelle(p.role, k, p.d));
-  return `<div class="verif"><div><h4>Référent : <span class="${v.ref === 'ok' ? 'c-ok' : v.ref === 'non' ? 'c-non' : 'c-voir'}">${v.ref === 'ok' ? 'avis favorable' : v.ref === 'non' ? 'avis défavorable' : 'à contacter'}</span></h4><p>${R('ref_nom')}, ${R('ref_role').toLowerCase()}<br>${R('ref_lieu')}<br>${R('ref_contact')}</p><p class="petit doux">${p.d.ref_ok === 'avant' ? "Prévenir l'inscrit avant de contacter le référent." : 'Le référent est prévenu.'}${v.refLe ? ` Avis noté le ${jourLong(v.refLe)}.` : ''}</p><div class="r">${v.ref ? b('referent', '', 'Revenir sur cet avis', 1) : b('referent', 'ok', 'Avis favorable') + b('referent', 'non', 'Avis défavorable', 1)}</div></div>
+  return `<div class="verif"><div><h4>Référent : <span class="${v.ref === 'ok' ? 'c-ok' : v.ref === 'non' ? 'c-non' : 'c-voir'}">${v.ref === 'ok' ? 'avis favorable' : v.ref === 'non' ? 'avis défavorable' : 'à contacter'}</span></h4><p>${R('ref_nom')}, ${R('ref_role').toLowerCase()}<br>${R('ref_lieu')}<br>${R('ref_contact')}</p><p class="petit doux">${R('ref_ok')}.${v.refLe ? ` Avis noté le ${jourLong(v.refLe)}.` : ''}</p><div class="r">${v.ref ? b('referent', '', 'Revenir sur cet avis', 1) : b('referent', 'ok', 'Avis favorable') + b('referent', 'non', 'Avis défavorable', 1)}</div></div>
 <div><h4>Pièce d'identité : <span class="${{ ok: 'c-ok', demandee: 'c-voir', recue: 'c-voir' }[v.piece] || 'doux'}">${{ ok: 'vérifiée', demandee: 'demandée', recue: 'reçue' }[v.piece] || 'non demandée'}</span></h4>${v.piece === 'ok' ? `<p class="petit doux">Vérifiée le ${jourLong(v.pieceLe)}, image effacée.</p>` : ''}${vuePiece?.id === p.id ? `<img src="data:image/jpeg;base64,${esc(vuePiece.b64)}" alt="Pièce d'identité déposée">` : ''}<div class="r">${v.piece === 'recue' ? vuePiece?.id === p.id ? b('piece', 'ok', 'Conforme, effacer') + b('piece', 'demandee', 'Redemander', 1) : b('voir-piece', '', 'Voir la pièce') : v.piece === 'demandee' ? b('piece', '', 'Annuler la demande', 1) : b('piece', 'demandee', 'Demander une pièce', 1)}</div></div></div>`; };
 const profils = () => `<div class="r">${[['', 'Tous'], ['hote', 'Hôtes'], ['invite', 'Invités'], ['nouveau', 'À confirmer']].map(([k, l]) => `<button class="b m${ui.role === k ? '' : ' s'}" data-a="filtre" data-k="${k}" aria-pressed="${ui.role === k}">${l}</button>`).join('')}</div>
-${orga.people.filter(p => !ui.role || p.role === ui.role || p.statut === ui.role).sort((a, b) => (b.statut === 'nouveau') - (a.statut === 'nouveau') || a.d.nom.localeCompare(b.d.nom)).map(p => `<article class="pan"><div class="tete"><h3>${esc(p.d.nom)}</h3>${et(p.statut)}</div><p>${p.emailOk === false ? '<b class="c-voir">Adresse non confirmée.</b> ' : ''}${p.role === 'hote' ? 'Hôte' : 'Invité'}, ${esc(p.d.commune)} (${esc(p.d.cp)}). ${esc(p.d.tel)}, ${esc(p.d.email)}</p>
+${orga.people.filter(p => !ui.role || p.role === ui.role || p.statut === ui.role).sort((a, b) => (b.statut === 'nouveau') - (a.statut === 'nouveau') || a.d.nom.localeCompare(b.d.nom)).map(p => `<article class="pan"><div class="tete"><h3>${esc(p.d.nom)}</h3>${et(p.statut)}</div><p>${p.emailOk === false ? '<b class="c-voir">Adresse non confirmée.</b> ' : ''}${p.role === 'hote' ? 'Hôte' : 'Invité'}, ${esc(p.d.commune)} (${esc(p.d.cp)})${p.adresse ? `, ${esc(p.adresse)}` : ''}. ${esc(p.d.tel)}, ${esc(p.d.email)}</p>
 ${expire(p, aujourdhui()) ? `<p class="note">Arrivé à échéance le ${jourAn(echeance(p))}. ${p.rappel === 3 ? 'Sans réponse depuis 30 jours : contactez la personne, puis supprimez le profil si elle ne donne pas suite.' : "En attente du choix de la personne : reconduire ou supprimer."}</p>` : ''}${verifs(p)}
 <details id="p-${p.id}"><summary>Toutes les réponses</summary><dl>${champs(p.role).slice(5).filter(f => !f.id.startsWith('ref_')).map(f => { const v = libelle(p.role, f.id, p.d); return v ? `<dt>${f.l}</dt><dd>${esc(v)}</dd>` : ''; }).join('')}</dl></details>
 <div><label class="l" for="note-${p.id}">Note interne</label><textarea id="note-${p.id}" data-note="${p.id}" style="min-height:60px">${esc(p.note)}</textarea></div>
@@ -254,7 +275,14 @@ const CLIC = {
   annuler: x => maj('annuler', { id: x.id, motif: $('#motif').value }, 'Rencontre annulée.'),
   'demo-lien': () => { location.hash = demo.lien(); },
   reconduire: () => maj('reconduire', {}, 'Profil reconduit pour un an.'),
-  habitude: (x, b) => maj('dates', { date: b.closest('[data-date]').dataset.date, m: momentsHabituels(moi.d) }),
+  mois(x) { ui.mois = +x.k; dessiner(); ($(`[data-a=mois][data-k="${x.k - 1}"]:not([disabled])`) || $('[data-a=mois]:not([disabled])'))?.focus(); },
+  async jour(x) {
+    const f = !!$('#form'), role = f ? B.role : moi.role, D = f ? B.dates : moi.dates, v = D[x.d] ? { m: [] } : parDefaut(role, f ? B.d : moi.d);
+    if (!f) await api('dates', { date: x.d, ...v });
+    v.m.length ? D[x.d] = v : delete D[x.d];
+    if (f) garder(); else avis('Dates enregistrées.');
+    dessiner(); $(`[data-a=jour][data-d="${x.d}"]`)?.focus();
+  },
   async exporter() { copier(JSON.stringify(await api('exporter'), null, 2)); },
   async suppr() { if (ui.sur !== 'moi') { ui.sur = 'moi'; return dessiner(); } ui.sur = null; await api('supprimer'); E.qui = null; abo = null; aller('accueil'); avis('Compte supprimé.'); },
   async sortir() { await oublierAppareil(); await api('sortir'); E.qui = null; moi = orga = code = B = null; garder(); aller('accueil'); },
@@ -293,6 +321,7 @@ document.addEventListener('submit', ev => {
   if (ev.target.id === 'ou') tenter(async () => { const e = $('#email').value.trim(); await api('oublie', { email: e }); envoyeA = ''; vue.innerHTML = `<div class="page etroit"><h1>Consultez vos e-mails</h1><p>Si ${esc(e)} a un compte, un lien vient de partir. Il est valable une heure. Regardez aussi dans les indésirables.</p>${demo?.lien() ? '<div class="r"><button class="b" data-a="demo-lien">Ouvrir le lien reçu (démonstration)</button></div>' : ''}</div>`; if (demo) avis(demo.notes().join(' ')); }, 'ou');
   if (ev.target.id === 'nv') tenter(async () => { const e = $('#email').value, m = $('#mdp').value; if (m.length < MDP_MIN) throw new Error(`Mot de passe : ${MDP_MIN} caractères au minimum.`); const r = await api('reinitialiser', { lien: jetonLien(), email: e, mdp: await deriver(e, m) }); E.qui = r.qui; aller(r.qui === 'orga' ? 'organisation' : 'mon-espace'); avis('Mot de passe changé.'); }, 'nv');
   if (ev.target.id === 'in') tenter(async () => { const e = $('#i-email').value, m = $('#i-mdp').value; if (m.length < 16) throw new Error('Mot de passe : 16 caractères au minimum.'); await api('installer', { code: $('#i-code').value, email: e, mdp: await deriver(e, m) }); E.qui = 'orga'; aller('organisation'); }, 'in');
+  if (ev.target.id === 'ad') tenter(() => maj('adresse', { adresse: $('#adresse').value }, 'Adresse enregistrée.'), 'ad');
   if (ev.target.id === 'fm') tenter(async () => { const e = moi.d.email, n = $('#nouveau').value; await api('motdepasse', { ancien: await deriver(e, $('#ancien').value), mdp: await deriver(e, n) }); await charger(); avis('Mot de passe changé.'); });
 });
 document.addEventListener('input', ev => {
@@ -305,7 +334,14 @@ document.addEventListener('change', ev => {
   if (ev.target.id === 'pref-mail') return tenter(async () => { const m = ev.target.checked; await api('preferences', { mail: m }); if (E.qui === 'orga') E.mail = m; else moi.mail = m; avis(m ? 'Alertes par e-mail activées.' : 'Alertes par e-mail désactivées.'); });
   if (ev.target.id === 'piece' && ev.target.files[0]) return tenter(async () => { avis('Envoi en cours...'); await maj('deposer', { b64: await enJpeg(ev.target.files[0]) }, 'Pièce transmise.'); });
   const l = ev.target.closest('[data-date]'), n = ev.target.dataset.note;
-  if (l) { const v = lireDate(l); if (!v.m.length && ev.target.type === 'number') return; tenter(async () => { await api('dates', v); const x = moi.dates; v.m.length ? x[v.date] = v : delete x[v.date]; l.querySelector('[data-a=habitude]')?.remove(); avis('Dates enregistrées.'); }); }
+  if (l) { const v = lireDate(l); if (!v.m.length && ev.target.type === 'number') return; tenter(async () => {
+    const f = !!$('#form'), D = f ? B.dates : moi.dates;
+    if (f && v.m.length && B.role === 'hote' && !(v.n >= 1 && v.n <= 20)) throw new Error('Entre 1 et 20 places.');
+    if (!f) await api('dates', v);
+    v.m.length ? D[v.date] = { m: v.m, n: v.n } : delete D[v.date];
+    if (f) garder(); else avis('Dates enregistrées.');
+    $(`[data-a=jour][data-d="${v.date}"]`)?.setAttribute('aria-pressed', !!v.m.length);
+  }); }
   if (n) tenter(async () => { await api('noter', { id: n, note: ev.target.value }); orga.people.find(p => p.id === n).note = ev.target.value; avis('Note enregistrée.'); });
 });
 addEventListener('hashchange', () => { ui.sur = null; motif = vuePiece = null; tenter(async () => { await charger(); haut(); }); });

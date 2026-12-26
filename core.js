@@ -1,4 +1,5 @@
 // Règles métier de Shabbat Ensemble. Partagé par le serveur et par la démonstration.
+// Toute question à choix accepte plusieurs réponses et « Autre » (t: 'many').
 // Aucune dépendance. `db` expose get(table,id), list(table), put(table,doc), del(table,id).
 
 const o = s => s.split('|').map(x => { const i = x.indexOf(':'); return [x.slice(0, i), x.slice(i + 1)]; });
@@ -17,35 +18,37 @@ const identite = [
   { id: 'tel', l: 'Numéro de téléphone', t: 'tel', req: 1, ac: 'tel' },
   { id: 'commune', l: 'Commune de résidence', t: 'text', req: 1, ac: 'address-level2' },
   { id: 'cp', l: 'Code postal', t: 'cp', req: 1, ac: 'postal-code' },
-  { id: 'age', l: 'Quel âge avez-vous ?', t: 'one', o: AGE, req: 1 },
+  { id: 'quartier', l: 'Quartier, station de métro ou rue la plus proche', aide: "Lu uniquement par l'organisation, pour vérifier les trajets à pied. L'adresse exacte n'est demandée qu'après la confirmation de votre inscription.", t: 'text', req: 1 },
+  { id: 'age', l: 'Quel âge avez-vous ?', t: 'many', o: AGE, req: 1 },
 ];
 const montre = "Ce texte sera montré à la personne qui vous est proposée. N'y mettez ni nom de famille, ni adresse.";
 
-const referent = { titre: 'Votre référent', aide: "Une personne qui vous connaît et peut confirmer votre démarche : rabbin, rabbanite, président de communauté ou autre responsable. L'organisation la contacte avant de confirmer votre inscription. Elle n'est jamais montrée aux hôtes ni aux invités.", f: [
+const referent = { titre: 'Votre référent', aide: "Une personne qui vous connaît et peut confirmer votre démarche : rabbin, rabbanite, président de communauté ou autre responsable. L'organisation la contacte avant de confirmer votre inscription. Elle n'est jamais montrée aux hôtes ni aux invités. Une pièce d'identité pourra ensuite vous être demandée dans votre espace.", f: [
   { id: 'ref_nom', l: 'Prénom et nom du référent', t: 'text', req: 1 },
-  { id: 'ref_role', l: 'Sa fonction', t: 'one', o: o("rabbin:Rabbin ou rabbanite|president:Président(e) de communauté|asso:Responsable d'une association juive|prof:Enseignant(e) ou encadrant(e) de cours"), autre: 1, req: 1 },
+  { id: 'ref_role', l: 'Sa fonction', t: 'many', o: o("rabbin:Rabbin ou rabbanite|president:Président(e) de communauté|asso:Responsable d'une association juive|prof:Enseignant(e) ou encadrant(e) de cours"), req: 1 },
   { id: 'ref_lieu', l: 'Sa communauté ou son organisation, et la ville', t: 'text', req: 1 },
   { id: 'ref_contact', l: 'Son téléphone ou son e-mail', t: 'text', req: 1 },
-  { id: 'ref_ok', l: 'Peut-on le contacter ?', t: 'one', o: o("oui:Oui, cette personne est prévenue|avant:Prévenez-moi avant de la contacter"), req: 1 }] };
+  { id: 'ref_ok', l: 'Peut-on le contacter ?', t: 'many', o: o("oui:Oui, cette personne est prévenue|avant:Prévenez-moi avant de la contacter"), req: 1 }] };
 
 export const FORMS = {
   hote: [
     { titre: 'Vous', f: [...identite,
-      { id: 'compo', l: 'Vous recevrez en tant que', t: 'one', o: o('seul:Personne seule|couple:Couple|amis:Amis|famille:Famille avec enfants|coloc:Colocation'), autre: 1, req: 1 }] },
+      { id: 'compo', l: 'Vous recevrez en tant que', t: 'many', o: o('seul:Personne seule|couple:Couple|amis:Amis|famille:Famille avec enfants|coloc:Colocation'), req: 1 }] },
     { titre: 'Votre table', f: [
-      { id: 'quand', l: 'Quand souhaitez-vous recevoir ?', t: 'many', o: QUAND, autre: 1, req: 1 },
-      { id: 'freq', l: 'À quelle fréquence souhaitez-vous accueillir ?', t: 'one', o: o("connus:Tous les Shabbat, uniquement avec des personnes déjà venues|tous:Tous les Shabbat, qu'importe la personne tant qu'elle est compatible|deux:Une fois toutes les deux semaines|mois:Une fois par mois|occ:Occasionnellement"), autre: 1, req: 1 },
+      { id: 'quand', l: 'Quand souhaitez-vous recevoir ?', t: 'many', o: QUAND, req: 1 },
+      { id: 'freq', l: 'À quelle fréquence souhaitez-vous accueillir ?', t: 'many', o: o("connus:Tous les Shabbat, uniquement avec des personnes déjà venues|tous:Tous les Shabbat, qu'importe la personne tant qu'elle est compatible|deux:Une fois toutes les deux semaines|mois:Une fois par mois|occ:Occasionnellement"), req: 1 },
       { id: 'places', l: 'Combien de personnes pouvez-vous recevoir ?', t: 'num', min: 1, max: 20, req: 1 },
-      { id: 'taille', l: 'Combien de personnes autour de la table ?', t: 'many', o: TAILLE, autre: 1, req: 1 },
-      { id: 'qui', l: 'Qui seriez-vous prêt à accueillir ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple(s)|enfants:Couple(s) avec enfant(s)|seul:Personne(s) seule(s)"), autre: 1, req: 1 },
-      { id: 'agepref', l: "Accueillir uniquement des personnes de votre tranche d'âge ?", t: 'one', o: o("oui:Oui|non:Non|ecart:Non, sauf quelques années d'écart|similaire:Non, sauf si profil très similaire"), req: 1 },
-      { id: 'inconnu', l: 'Seriez-vous prêt à accueillir une personne que vous ne connaissez pas ?', t: 'one', o: INCONNU, autre: 1, req: 1 },
-      { id: 'euros', l: "Aurez-vous besoin d'une légère participation financière ?", aide: "Il n'est pas question de plus-value, mais d'aider la communauté.", t: 'one', o: EUROS, autre: 1, req: 1 }] },
+      { id: 'taille', l: 'Combien de personnes autour de la table ?', t: 'many', o: TAILLE, req: 1 },
+      { id: 'qui', l: 'Qui seriez-vous prêt à accueillir ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple(s)|enfants:Couple(s) avec enfant(s)|seul:Personne(s) seule(s)"), req: 1 },
+      { id: 'agepref', l: "Accueillir uniquement des personnes de votre tranche d'âge ?", t: 'many', o: o("oui:Oui|non:Non|ecart:Oui, à quelques années d'écart près|similaire:Oui, sauf si profil très similaire"), req: 1 },
+      { id: 'inconnu', l: 'Seriez-vous prêt à accueillir une personne que vous ne connaissez pas ?', t: 'many', o: INCONNU, req: 1 },
+      { id: 'euros', l: "Aurez-vous besoin d'une légère participation financière ?", aide: "Il n'est pas question de plus-value, mais d'aider la communauté.", t: 'many', o: EUROS, req: 1 }] },
+    { titre: 'Vos dates', dates: 1, aide: 'Choisissez les Shabbat qui vous conviennent. Vous pourrez en ajouter ou en retirer à tout moment dans votre espace.', f: [] },
     { titre: 'Votre pratique', f: [
-      { id: 'types', l: 'Quel type de rencontre proposez-vous ?', t: 'many', o: TYPES, autre: 1, req: 1 },
-      { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'one', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de mes invités|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez moi"), autre: 1, req: 1 },
-      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'one', o: CACHER, autre: 1, req: 1 },
-      { id: 'menus', l: 'Quels repas pouvez-vous servir ?', aide: 'Question distincte de la cacherout.', t: 'many', o: o('viande:Avec viande|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), autre: 1, req: 1 }] },
+      { id: 'types', l: 'Quel type de rencontre proposez-vous ?', t: 'many', o: TYPES, req: 1 },
+      { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'many', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de mes invités|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez moi"), req: 1 },
+      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'many', o: CACHER, req: 1 },
+      { id: 'menus', l: 'Quels repas pouvez-vous servir ?', aide: 'Question distincte de la cacherout.', t: 'many', o: o('viande:Avec viande|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), req: 1 }] },
     referent,
     { titre: 'Quelques mots', f: [
       { id: 'desc', l: 'Vos Shabbat, vos coutumes, vos règles', aide: montre, t: 'long' },
@@ -55,30 +58,31 @@ export const FORMS = {
   ],
   invite: [
     { titre: 'Vous', f: [...identite,
-      { id: 'etes', l: 'Vous êtes', t: 'one', o: o('homme:Un homme|femme:Une femme|np:Je ne souhaite pas le préciser|couple:Un couple|enfants:Un couple ou parent solo avec enfant(s)'), autre: 1, req: 1 },
-      { id: 'avec', l: 'Vous souhaitez venir', t: 'one', o: o('seul:Seul(e)|ami:Avec un(e) ami(e)|couple:En couple|enfants:Avec mon ou mes enfants'), autre: 1, req: 1 },
+      { id: 'etes', l: 'Vous êtes', t: 'many', o: o('homme:Un homme|femme:Une femme|np:Je ne souhaite pas le préciser|couple:Un couple|enfants:Un couple ou parent solo avec enfant(s)'), req: 1 },
+      { id: 'avec', l: 'Vous souhaitez venir', t: 'many', o: o('seul:Seul(e)|ami:Avec un(e) ami(e)|couple:En couple|enfants:Avec mon ou mes enfants'), req: 1 },
       { id: 'nb', l: 'Combien serez-vous en tout ?', t: 'num', min: 1, max: 12, req: 1 },
-      { id: 'trajet', l: "Quel trajet êtes-vous prêt à faire jusqu'à l'hôte ?", t: 'one', o: o("p15:Jusqu'à 15 minutes à pied|p30:Jusqu'à 30 minutes à pied|p45:Jusqu'à 45 minutes à pied|t30:En transports, jusqu'à 30 minutes|t60:En transports, jusqu'à 1 h"), autre: 1, req: 1 }] },
+      { id: 'trajet', l: "Quel trajet êtes-vous prêt à faire jusqu'à l'hôte ?", t: 'many', o: o("p15:Jusqu'à 15 minutes à pied|p30:Jusqu'à 30 minutes à pied|p45:Jusqu'à 45 minutes à pied|t30:En transports, jusqu'à 30 minutes|t60:En transports, jusqu'à 1 h"), req: 1 }] },
     { titre: 'Vos attentes', f: [
-      { id: 'quand', l: 'Quand souhaitez-vous être reçu ?', t: 'many', o: QUAND, autre: 1, req: 1 },
-      { id: 'freq', l: 'À quelle fréquence ?', t: 'one', o: o("connus:Tous les Shabbat, uniquement chez des hôtes déjà rencontrés|tous:Tous les Shabbat, qu'importe l'hôte tant qu'il est compatible|deux:Une fois toutes les deux semaines|mois:Une fois par mois|occ:Occasionnellement"), autre: 1, req: 1 },
-      { id: 'taille', l: 'Combien de personnes autour de la table ?', t: 'many', o: [...TAILLE, ['tous', "Qu'importe"]], autre: 1, req: 1 },
-      { id: 'qui', l: 'Une préférence sur le profil des hôtes ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple|enfants:Couple avec enfant(s)|vege:Un hôte végétarien|vegan:Un hôte végan|seul:Personne seule"), autre: 1, req: 1 },
-      { id: 'agepref', l: "Être accueilli uniquement par des personnes de votre tranche d'âge ?", t: 'one', o: o("oui:Oui|ecart:Non, sauf à quelques années d'écart|autres:Non, sauf si d'autres invités de mon âge|similaire:Non, sauf si profils très similaires|non:Non"), autre: 1, req: 1 },
-      { id: 'inconnu', l: 'Seriez-vous prêt à aller chez un hôte que vous ne connaissez pas ?', t: 'one', o: INCONNU, autre: 1, req: 1 },
-      { id: 'euros', l: 'Pouvez-vous légèrement participer financièrement ?', aide: "Il s'agit seulement de soutenir la charge d'une personne supplémentaire.", t: 'one', o: EUROS, req: 1 }] },
+      { id: 'quand', l: 'Quand souhaitez-vous être reçu ?', t: 'many', o: QUAND, req: 1 },
+      { id: 'freq', l: 'À quelle fréquence ?', t: 'many', o: o("connus:Tous les Shabbat, uniquement chez des hôtes déjà rencontrés|tous:Tous les Shabbat, qu'importe l'hôte tant qu'il est compatible|deux:Une fois toutes les deux semaines|mois:Une fois par mois|occ:Occasionnellement"), req: 1 },
+      { id: 'taille', l: 'Combien de personnes autour de la table ?', t: 'many', o: [...TAILLE, ['tous', "Qu'importe"]], req: 1 },
+      { id: 'qui', l: 'Une préférence sur le profil des hôtes ?', t: 'many', o: o("homme:Homme(s)|femme:Femme(s)|tous:Le genre ne m'importe pas|couple:Couple|enfants:Couple avec enfant(s)|vege:Un hôte végétarien|vegan:Un hôte végan|seul:Personne seule"), req: 1 },
+      { id: 'agepref', l: "Être accueilli uniquement par des personnes de votre tranche d'âge ?", t: 'many', o: o("oui:Oui|ecart:Oui, à quelques années d'écart près|autres:Oui, sauf si d'autres invités ont mon âge|similaire:Oui, sauf si profil très similaire|non:Non"), req: 1 },
+      { id: 'inconnu', l: 'Seriez-vous prêt à aller chez un hôte que vous ne connaissez pas ?', t: 'many', o: INCONNU, req: 1 },
+      { id: 'euros', l: 'Pouvez-vous légèrement participer financièrement ?', aide: "Il s'agit seulement de soutenir la charge d'une personne supplémentaire.", t: 'many', o: EUROS, req: 1 }] },
+    { titre: 'Vos dates', dates: 1, aide: 'Choisissez les Shabbat qui vous conviennent. Vous pourrez en ajouter ou en retirer à tout moment dans votre espace.', f: [] },
     { titre: 'Votre pratique', aide: 'Aucune réponse ne sera jugée.', f: [
       { id: 'types', l: 'Quel type de rencontre recherchez-vous ?', t: 'many', o: [...TYPES, ['tous', 'Tout me convient']], req: 1 },
-      { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'one', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de l'hôte si je peux pratiquer sur place|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez l'hôte"), autre: 1, req: 1 },
-      { id: 'obsdiff', l: "Accepteriez-vous de faire Shabbat avec des personnes n'ayant pas le même niveau d'observance ?", t: 'one', o: o('oui:Oui|cond:Oui, sous certaines conditions|non:Non'), autre: 1, req: 1 },
-      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'one', o: CACHER, autre: 1, req: 1 },
-      { id: 'regime', l: 'Votre régime alimentaire', aide: 'Question distincte de la cacherout.', t: 'one', o: o('omni:Je mange de tout|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), autre: 1, req: 1 },
+      { id: 'obs', l: "Votre niveau d'observance du Shabbat", t: 'many', o: o("repas:Le plus important pour moi reste les repas et moments communautaires|essaie:J'essaie de faire davantage Shabbat mais ne suis pas encore shomer/et|souple:Je suis shomer/et Shabbat, sans être regardant/e sur la pratique de l'hôte si je peux pratiquer sur place|strict:Je suis shomer/et Shabbat et souhaite conserver l'observance complète chez l'hôte"), req: 1 },
+      { id: 'obsdiff', l: "Accepteriez-vous de faire Shabbat avec des personnes n'ayant pas le même niveau d'observance ?", t: 'many', o: o('oui:Oui|cond:Oui, sous certaines conditions|non:Non'), req: 1 },
+      { id: 'cacher', l: 'Votre niveau de cacherout', t: 'many', o: CACHER, req: 1 },
+      { id: 'regime', l: 'Votre régime alimentaire', aide: 'Question distincte de la cacherout.', t: 'many', o: o('omni:Je mange de tout|sansviande:Sans viande|vege:Sans viande ni poisson|vegan:Végan'), req: 1 },
       { id: 'certif', l: 'Des certifications rabbiniques que vous exigez ?', aide: 'Laissez vide si aucune.', t: 'text' }] },
     referent,
     { titre: 'Quelques mots', f: [
       { id: 'desc', l: 'Vos Shabbat, vos coutumes, vos règles', aide: montre, t: 'long' },
       { id: 'syna', l: "Votre synagogue, et si vous souhaitez rejoindre l'hôte à l'office pour marcher ensemble", aide: "Transmis à l'autre personne seulement après votre accord mutuel.", t: 'long' },
-      { id: 'recevoir', l: 'Si vous habitez seul(e), pourriez-vous accueillir ?', t: 'one', o: o("non:Non, je veux seulement être invité(e)|guide:Oui, avec des personnes qui pourront mener le Kiddoush, les chants...|ensemble:Oui, on apprendra ensemble|ailleurs:Oui, sans famille hôte, mais pas chez moi"), autre: 1 },
+      { id: 'recevoir', l: 'Si vous habitez seul(e), pourriez-vous accueillir ?', t: 'many', o: o("non:Non, je veux seulement être invité(e)|guide:Oui, avec des personnes qui pourront mener le Kiddoush, les chants...|ensemble:Oui, on apprendra ensemble|ailleurs:Oui, sans famille hôte, mais pas chez moi") },
       { id: 'infos', l: 'Autres informations importantes', aide: "Lu uniquement par l'organisation.", t: 'long' }] },
   ],
 };
@@ -92,7 +96,7 @@ export const champs = role => FORMS[role].flatMap(s => s.f);
 export const libelle = (role, id, d) => {
   const f = champs(role).find(x => x.id === id); if (!f || d[id] == null) return '';
   const un = v => v === 'autre' ? (d[id + '_autre'] || 'Autre') : (f.o.find(x => x[0] === v) || [, v])[1];
-  return f.t === 'one' ? un(d[id]) : f.t === 'many' ? d[id].map(un).join(' ; ') : String(d[id]);
+  return f.t === 'many' ? [].concat(d[id]).map(un).join(' ; ') : String(d[id]);
 };
 
 export class Refus extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
@@ -107,7 +111,7 @@ export function erreurs(fields, d) {
     if (f.t === 'tel' && String(v).replace(/\D/g, '').length < 9) e[f.id] = 'Numéro incomplet.';
     if (f.t === 'cp' && !/^\d{5}$/.test(v)) e[f.id] = 'Cinq chiffres attendus.';
     if (f.t === 'num' && !(Number.isInteger(+v) && +v >= f.min && +v <= f.max)) e[f.id] = `Un nombre entre ${f.min} et ${f.max}.`;
-    if ((v === 'autre' || (Array.isArray(v) && v.includes('autre'))) && !String(d[f.id + '_autre'] || '').trim()) e[f.id] = 'Précisez votre réponse « Autre ».';
+    if (f.t === 'many' && v.includes('autre') && !String(d[f.id + '_autre'] || '').trim()) e[f.id] = 'Précisez votre réponse « Autre ».';
   }
   return e;
 }
@@ -117,12 +121,12 @@ export function nettoyer(role, brut) {
   if (!FORMS[role]) non('Rôle inconnu.');
   const d = {}, s = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
   for (const f of champs(role)) {
-    const v = brut?.[f.id], ok = x => (f.o || []).some(y => y[0] === x) || (f.autre && x === 'autre');
-    if (f.t === 'one') { if (ok(v)) d[f.id] = v; }
-    else if (f.t === 'many') d[f.id] = Array.isArray(v) ? [...new Set(v.filter(ok))] : [];
+    const v = brut?.[f.id], ok = x => x === 'autre' || f.o.some(y => y[0] === x);
+    // Une réponse seule, envoyée par une page chargée avant la version 0.6, reste acceptée.
+    if (f.t === 'many') d[f.id] = [...new Set([].concat(v ?? []).filter(ok))];
     else if (f.t === 'num') { if (v !== '' && v != null) d[f.id] = Number(v); }
     else d[f.id] = s(v, f.t === 'long' ? 2000 : 200);
-    if (f.autre && (d[f.id] === 'autre' || d[f.id]?.includes?.('autre'))) d[f.id + '_autre'] = s(brut[f.id + '_autre'], 300);
+    if (f.t === 'many' && d[f.id].includes('autre')) d[f.id + '_autre'] = s(brut[f.id + '_autre'], 300);
   }
   const e = erreurs(champs(role), d), k = Object.keys(e)[0];
   if (d.email) d.email = d.email.toLowerCase();
@@ -140,13 +144,15 @@ export function adapter(p) {
     d.qui = d.qui.filter(x => x !== 'regime');
     if (!d.qui.length) { d.qui = ['autre']; d.qui_autre = 'Personnes avec des restrictions alimentaires'; }
   }
+  // Jusqu'à la version 0.5, certaines questions n'avaient qu'une réponse, enregistrée seule.
+  for (const f of champs(p.role)) if (f.t === 'many' && typeof d[f.id] === 'string') d[f.id] = [d[f.id]];
   return { ...p, d };
 }
 export const incomplet = p => Object.keys(erreurs(champs(p.role), p.d)).length > 0;
 
 // ---- Dates : un Shabbat est désigné par la date de son vendredi (AAAA-MM-JJ, heure de Paris).
 export const aujourdhui = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
-export function vendredis(depuis, n = 10) {
+export function vendredis(depuis, n = 26) {
   const d = new Date(depuis + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + (5 - d.getUTCDay() + 7) % 7);
   return Array.from({ length: n }, () => { const x = d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() + 7); return x; });
@@ -184,9 +190,18 @@ const NIVEAUX_OK = { non: null, alim: ['alim', 'sepcert', 'mehadrin'], sep: ['se
 // Un repas végan convient aussi à qui ne mange ni viande ni poisson, etc.
 const REPAS_OK = { sansviande: ['sansviande', 'vege', 'vegan'], vege: ['vege', 'vegan'], vegan: ['vegan'] };
 
+const simple = t => String(t || '').normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
+const seul = (l, v) => l?.length === 1 && l[0] === v;
+export const SEUIL = 50;
+// Avec plusieurs réponses, chaque combinaison est comparée. Si elles ne donnent pas toutes le même résultat, le critère est à vérifier.
 export function evaluer(h, g, date, props) {
-  const a = h.d, b = g.d, r = [];
+  const a = adapter({ ...h, role: 'hote' }).d, b = adapter({ ...g, role: 'invite' }).d, r = [], H = k => libelle('hote', k, a), G = k => libelle('invite', k, b);
   const add = (k, s, t, bloque) => r.push({ k, s, t, bloque: !!bloque });
+  const croiser = (k, listes, f, detail) => {
+    const R = listes.reduce((c, l) => c.flatMap(x => l.map(v => [...x, v])), [[]]).map(x => f(...x)), S = new Set(R.map(x => x[0])), T = new Set(R.map(x => x[1]));
+    S.size === 1 ? add(k, R[0][0], T.size === 1 ? R[0][1] : detail) : add(k, 'voir', `Plusieurs réponses à préciser. ${detail}`);
+  };
+  const manquants = (x, y) => [!x?.length && "l'hôte", !y?.length && "l'invité"].filter(Boolean).join(' et à ');
   const prises = props.filter(p => active(p) && p.invite === g.id && p.date === date).flatMap(p => p.moments);
   const moments = (h.dates[date]?.m || []).filter(m => (g.dates[date]?.m || []).includes(m) && !prises.includes(m));
   // Dormir sur place n'a de sens qu'avec le repas du vendredi ou du samedi.
@@ -196,78 +211,87 @@ export function evaluer(h, g, date, props) {
   const libres = placesLibres(h, date, moments, props);
   libres >= b.nb ? add('Places', 'ok', `${libres} libre(s) pour ${b.nb}`) : add('Places', 'non', `${Math.max(0, libres)} libre(s) pour ${b.nb}`, 1);
 
-  const pied = b.trajet?.[0] === 'p', dep = x => x.cp.slice(0, 2);
-  if (a.cp === b.cp) add('Trajet', 'ok', `Même code postal (${a.cp})`);
-  else if (dep(a) === dep(b)) add('Trajet', 'voir', `${b.commune} vers ${a.commune} : ${libelle('invite', 'trajet', b)}`);
-  else if (['75', '92', '93', '94'].includes(dep(a)) && ['75', '92', '93', '94'].includes(dep(b))) add('Trajet', 'voir', `${b.commune} vers ${a.commune} : ${libelle('invite', 'trajet', b)}`);
+  const pied = b.trajet.every(x => x[0] === 'p'), dep = x => x.cp.slice(0, 2), IDF = ['75', '92', '93', '94'], ou = x => x.quartier || x.commune;
+  if (a.cp === b.cp && simple(a.quartier) && simple(a.quartier) === simple(b.quartier)) add('Trajet', 'ok', `Même quartier (${a.quartier}, ${a.cp})`);
+  else if (a.cp === b.cp && !pied) add('Trajet', 'ok', `Même code postal (${a.cp})`);
+  else if (dep(a) === dep(b) || (IDF.includes(dep(a)) && IDF.includes(dep(b)))) add('Trajet', 'voir', `${ou(b)} (${b.cp}) vers ${ou(a)} (${a.cp}) : ${G('trajet')}`);
   else add('Trajet', 'non', `${b.commune} (${b.cp}) et ${a.commune} (${a.cp})${pied ? ', trajet à pied demandé' : ''}`);
 
-  const ok = NIVEAUX_OK[b.cacher], lh = libelle('hote', 'cacher', a), lg = libelle('invite', 'cacher', b);
-  if (!a.cacher || !b.cacher) add('Cacherout', 'voir', `Niveau à redemander à ${[!a.cacher && "l'hôte", !b.cacher && "l'invité"].filter(Boolean).join(' et à ')}`);
-  else if (ok === null) add('Cacherout', 'ok', `Hôte : ${lh}`);
-  else if (!ok || a.cacher === 'autre') add('Cacherout', 'voir', `Hôte : ${lh}. Invité : ${lg}`);
-  else if (ok.includes(a.cacher)) add('Cacherout', b.certif ? 'voir' : 'ok', b.certif ? `Certification exigée : ${b.certif}` : `Hôte : ${lh}`);
-  else add('Cacherout', 'non', `Hôte : ${lh}. Invité : ${lg}`);
+  if (!a.cacher?.length || !b.cacher?.length) add('Cacherout', 'voir', `Niveau à redemander à ${manquants(a.cacher, b.cacher)}`);
+  else croiser('Cacherout', [a.cacher, b.cacher], (x, y) => {
+    const ok = NIVEAUX_OK[y], t = `Hôte : ${H('cacher')}`;
+    if (ok === null) return ['ok', t];
+    if (!ok || x === 'autre') return ['voir', `${t}. Invité : ${G('cacher')}`];
+    if (!ok.includes(x)) return ['non', `${t}. Invité : ${G('cacher')}`];
+    return b.certif ? ['voir', `Certification exigée : ${b.certif}`] : ['ok', t];
+  }, `Hôte : ${H('cacher')}. Invité : ${G('cacher')}`);
 
-  const mh = `Hôte : ${libelle('hote', 'menus', a)}`, mg = `Invité : ${libelle('invite', 'regime', b)}`;
-  if (b.regime === 'omni') add('Régime', 'ok', "L'invité mange de tout");
-  else if (!b.regime || !(a.menus || []).length) add('Régime', 'voir', `Réponse à redemander à ${[!(a.menus || []).length && "l'hôte", !b.regime && "l'invité"].filter(Boolean).join(' et à ')}`);
-  else if (b.regime !== 'autre' && commun(REPAS_OK[b.regime], a.menus)) add('Régime', 'ok', mg);
-  else add('Régime', b.regime === 'autre' || a.menus.includes('autre') ? 'voir' : 'non', `${mh}. ${mg}`);
+  const repas = `Hôte : ${H('menus')}. Invité : ${G('regime')}`;
+  if (seul(b.regime, 'omni')) add('Régime', 'ok', "L'invité mange de tout");
+  else if (!b.regime?.length || !a.menus?.length) add('Régime', 'voir', `Réponse à redemander à ${manquants(a.menus, b.regime)}`);
+  else croiser('Régime', [b.regime], y => [y === 'omni' || (REPAS_OK[y] && commun(REPAS_OK[y], a.menus)) ? 'ok' : y === 'autre' || a.menus.includes('autre') ? 'voir' : 'non', repas], repas);
 
-  const i = OBS.indexOf(a.obs), j = OBS.indexOf(b.obs);
-  if (i < 0 || j < 0) add('Observance', 'voir', 'Réponse libre à lire');
-  else if (b.obsdiff === 'non' && (i > 1) !== (j > 1)) add('Observance', 'non', "L'invité refuse un niveau d'observance différent");
-  else if (b.obs === 'strict' && i < 2) add('Observance', 'non', "L'invité demande une observance complète chez l'hôte");
-  else if (b.obs === 'strict' && a.obs === 'souple') add('Observance', 'voir', "L'hôte peut recevoir des invités non pratiquants à la même table");
-  else if (a.obs === 'strict' && j < 2) add('Observance', 'voir', "L'hôte demande l'observance complète chez lui");
-  else if (b.obs === 'souple' && i < 2) add('Observance', 'voir', "L'invité doit pouvoir pratiquer sur place");
-  else if (b.obsdiff === 'cond' && i !== j) add('Observance', 'voir', "L'invité pose des conditions");
-  else add('Observance', 'ok', 'Réponses concordantes');
+  croiser('Observance', [a.obs, b.obs, b.obsdiff], (x, y, diff) => {
+    const i = OBS.indexOf(x), j = OBS.indexOf(y);
+    if (i < 0 || j < 0) return ['voir', 'Réponse libre à lire'];
+    if (diff === 'non' && (i > 1) !== (j > 1)) return ['non', "L'invité refuse un niveau d'observance différent"];
+    if (y === 'strict' && i < 2) return ['non', "L'invité demande une observance complète chez l'hôte"];
+    if (y === 'strict' && x === 'souple') return ['voir', "L'hôte peut recevoir des invités non pratiquants à la même table"];
+    if (x === 'strict' && j < 2) return ['voir', "L'hôte demande l'observance complète chez lui"];
+    if (y === 'souple' && i < 2) return ['voir', "L'invité doit pouvoir pratiquer sur place"];
+    if (['cond', 'autre'].includes(diff) && i !== j) return ['voir', "L'invité pose des conditions"];
+    return ['ok', 'Réponses concordantes'];
+  }, `Hôte : ${H('obs')}. Invité : ${G('obs')}`);
 
   const connus = props.some(p => p.etat === 'confirmee' && p.hote === h.id && p.invite === g.id && p.date < date);
   if (connus) add('Rencontre', 'ok', 'Se sont déjà rencontrés');
   else {
-    const refus = [[a, "L'hôte"], [b, "L'invité"]].filter(([x]) => x.inconnu === 'non' || x.freq === 'connus').map(x => x[1]);
-    const cond = [[a, "L'hôte"], [b, "L'invité"]].filter(([x]) => !['oui', 'non'].includes(x.inconnu)).map(([x, n]) => `${n} : ${libelle(x === a ? 'hote' : 'invite', 'inconnu', x).toLowerCase()}`);
+    const deux = [[a, "L'hôte", H], [b, "L'invité", G]], refuse = x => seul(x.inconnu, 'non') || seul(x.freq, 'connus');
+    const refus = deux.filter(([x]) => refuse(x)).map(x => x[1]);
+    const cond = deux.filter(([x]) => !seul(x.inconnu, 'oui') || x.freq.includes('connus')).map(([x, n, L]) => `${n} : ${L(seul(x.inconnu, 'oui') ? 'freq' : 'inconnu').toLowerCase()}`);
     if (refus.length) add('Rencontre', 'non', `${refus.join(' et ')} ne veut que des personnes déjà connues`);
     else cond.length ? add('Rencontre', 'voir', cond.join('. ')) : add('Rencontre', 'ok', 'Prêts à se rencontrer');
   }
 
-  if (a.age === b.age) add('Âge', 'ok', libelle('hote', 'age', a));
+  if (commun(a.age.filter(x => x !== 'autre'), b.age)) add('Âge', 'ok', H('age'));
   else {
-    const strict = [[a, "L'hôte"], [b, "L'invité"]].filter(([x]) => x.agepref === 'oui').map(x => x[1]);
-    if (strict.length) add('Âge', 'non', `${strict.join(' et ')} ne souhaite que sa tranche d'âge`);
-    else a.agepref === 'non' && b.agepref === 'non' ? add('Âge', 'ok', 'Aucune exigence') : add('Âge', 'voir', `Hôte ${libelle('hote', 'age', a)}, invité ${libelle('invite', 'age', b)}`);
+    const strict = [[a, "L'hôte"], [b, "L'invité"]].filter(([x]) => seul(x.agepref, 'oui')).map(x => x[1]);
+    if (strict.length && !a.age.includes('autre') && !b.age.includes('autre')) add('Âge', 'non', `${strict.join(' et ')} ne souhaite que sa tranche d'âge`);
+    else seul(a.agepref, 'non') && seul(b.agepref, 'non') ? add('Âge', 'ok', 'Aucune exigence') : add('Âge', 'voir', `Hôte ${H('age')}, invité ${G('age')}`);
   }
 
-  const genre = ['homme', 'femme'].includes(b.etes), veut = a.qui.filter(x => ['homme', 'femme', 'tous'].includes(x));
-  if (b.etes === 'enfants' || b.avec === 'enfants') a.qui.includes('enfants') ? add('Invités', 'ok', 'Enfants acceptés') : add('Invités', 'voir', "L'hôte n'a pas coché « avec enfants »");
-  else if (genre && veut.length && !veut.includes('tous') && !veut.includes(b.etes)) add('Invités', 'non', `L'hôte accueille : ${libelle('hote', 'qui', a)}`);
-  else if ((genre && veut.length) || (b.etes === 'couple' && a.qui.includes('couple'))) add('Invités', 'ok', 'Profil accepté');
-  else add('Invités', 'voir', `L'hôte accueille : ${libelle('hote', 'qui', a)}`);
+  const genres = b.etes.filter(x => ['homme', 'femme'].includes(x)), veut = a.qui.filter(x => ['homme', 'femme', 'tous'].includes(x)), admis = genres.filter(x => veut.includes('tous') || veut.includes(x));
+  if (b.etes.includes('enfants') || b.avec.includes('enfants')) a.qui.includes('enfants') ? add('Invités', 'ok', 'Enfants acceptés') : add('Invités', 'voir', "L'hôte n'a pas coché « avec enfants »");
+  else if (genres.length === b.etes.length && veut.length && !admis.length) add('Invités', 'non', `L'hôte accueille : ${H('qui')}`);
+  else if (b.etes.every(x => admis.includes(x) || (x === 'couple' && a.qui.includes('couple')))) add('Invités', 'ok', 'Profil accepté');
+  else add('Invités', 'voir', `L'hôte accueille : ${H('qui')}`);
 
-  const C = { seul: 'seul', couple: 'couple', famille: 'enfants' }[a.compo], pref = b.qui.filter(x => ['seul', 'couple', 'enfants'].includes(x));
+  const C = a.compo.map(x => ({ seul: 'seul', couple: 'couple', famille: 'enfants' })[x]), pref = b.qui.filter(x => ['seul', 'couple', 'enfants'].includes(x));
   // « Hôte végétarien » : quelqu'un qui ne sert pas de viande, pas seulement qui sait s'adapter.
   const sert = a.menus || [], hv = !sert.includes('viande') && !sert.includes('sansviande') ? sert.filter(x => x === 'vege' || x === 'vegan') : [];
   const regime = b.qui.filter(x => ['vege', 'vegan'].includes(x));
-  if (regime.length && !regime.some(x => commun(REPAS_OK[x], hv))) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}`);
-  else if (pref.length && !pref.includes(C)) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}`);
-  else if (commun(b.qui, ['homme', 'femme', 'autre']) && !b.qui.includes('tous')) add('Hôte', 'voir', `L'invité préfère : ${libelle('invite', 'qui', b)}. Le formulaire hôte ne demande pas le genre`);
-  else add('Hôte', 'ok', libelle('hote', 'compo', a));
+  if (regime.length && !regime.some(x => commun(REPAS_OK[x], hv))) add('Hôte', 'voir', `L'invité préfère : ${G('qui')}`);
+  else if (pref.length && !commun(pref, C)) add('Hôte', 'voir', `L'invité préfère : ${G('qui')}`);
+  else if (commun(b.qui, ['homme', 'femme', 'autre']) && !b.qui.includes('tous')) add('Hôte', 'voir', `L'invité préfère : ${G('qui')}. Le formulaire hôte ne demande pas le genre`);
+  else add('Hôte', 'ok', H('compo'));
 
   const coutume = t => t.filter(x => x === 'ashk' || x === 'seph');
   if (b.types.includes('tous')) add('Ambiance', 'ok', 'Tout convient à l\'invité');
   else if (coutume(a.types).length && coutume(b.types).length && !commun(coutume(a.types), coutume(b.types))) add('Ambiance', 'voir', 'Coutumes ashkénazes et séfarades différentes');
-  else commun(a.types, b.types) ? add('Ambiance', 'ok', 'Type de rencontre commun') : add('Ambiance', 'voir', `L'invité cherche : ${libelle('invite', 'types', b)}`);
+  else commun(a.types.filter(x => x !== 'autre'), b.types) ? add('Ambiance', 'ok', 'Type de rencontre commun') : add('Ambiance', 'voir', `L'invité cherche : ${G('types')}`);
 
-  b.taille.includes('tous') || commun(a.taille, b.taille) ? add('Table', 'ok', libelle('hote', 'taille', a)) : add('Table', 'voir', `Hôte : ${libelle('hote', 'taille', a)}. Invité : ${libelle('invite', 'taille', b)}`);
+  b.taille.includes('tous') || commun(a.taille.filter(x => x !== 'autre'), b.taille) ? add('Table', 'ok', H('taille')) : add('Table', 'voir', `Hôte : ${H('taille')}. Invité : ${G('taille')}`);
 
-  a.euros === '0' || +b.euros >= +a.euros ? add('Participation', 'ok', a.euros === '0' ? 'Aucune demandée' : `${a.euros} €`) : add('Participation', 'voir', a.euros === 'autre' ? `Hôte : ${a.euros_autre}` : `${a.euros} € demandés, ${b.euros} € possibles`);
+  const max = l => Math.max(...l.filter(x => x !== 'autre').map(Number));
+  if (seul(a.euros, '0')) add('Participation', 'ok', 'Aucune demandée');
+  else !a.euros.includes('autre') && max(b.euros) >= max(a.euros) ? add('Participation', 'ok', H('euros')) : add('Participation', 'voir', `Hôte : ${H('euros')}. Invité : ${G('euros')}`);
 
-  const nb = s => r.filter(x => x.s === s).length;
-  return { criteres: r, moments, ok: nb('ok'), voir: nb('voir'), non: nb('non'), bloque: r.some(x => x.bloque) };
+  // Correspondance : part des critères concordants, à poids égal. Moment et places sont des conditions, pas des affinités.
+  const nb = s => r.filter(x => x.s === s).length, C2 = r.slice(2);
+  return { criteres: r, moments, ok: nb('ok'), voir: nb('voir'), non: nb('non'), pct: Math.round(100 * C2.filter(x => x.s === 'ok').length / C2.length), bloque: r.some(x => x.bloque) };
 }
+// Lieu à donner à un calcul d'itinéraire : l'adresse exacte si elle est connue, sinon le quartier.
+export const lieu = p => [p.adresse || p.d.quartier, `${p.d.cp} ${p.d.commune}`, 'France'].filter(Boolean).join(', ');
 
 // ---- Ce que l'autre partie voit. Les coordonnées ne sortent qu'après double accord.
 const prenom = n => n.split(/\s+/)[0];
@@ -278,7 +302,7 @@ export function vueAutre(p, complet) {
   return {
     role: p.role, prenom: prenom(p.d.nom), commune: p.d.commune,
     lignes: VUE[p.role].map(k => [COURT[k], libelle(p.role, k, p.d)]).filter(x => x[1]),
-    ...(complet && { nom: p.d.nom, email: p.d.email, tel: p.d.tel, syna: p.d.syna || '' }),
+    ...(complet && { nom: p.d.nom, email: p.d.email, tel: p.d.tel, syna: p.d.syna || '', adresse: p.role === 'hote' && p.adresse || '' }),
   };
 }
 const vueProp = (db, p, moi) => {
@@ -292,8 +316,18 @@ const vueProp = (db, p, moi) => {
 export const MDP_MIN = 12;
 const mdpValide = m => typeof m === 'string' && m.length >= MDP_MIN && m.length <= 200 ? m : non(`Mot de passe : ${MDP_MIN} caractères au minimum.`);
 const parEmail = (db, e) => db.list('people').find(p => p.d.email === e);
+// Ajoute, remplace ou retire (aucun moment coché) un Shabbat dans les dates d'un profil.
+function poser(role, dates, { date, m, n }, jour) {
+  if (!vendredis(jour).includes(date)) non('Date hors calendrier.');
+  const ms = MOMENTS.map(x => x[0]).filter(x => Array.isArray(m) && m.includes(x)), r = { ...dates };
+  delete r[date]; if (!ms.length) return r;
+  if (role === 'hote' && !(Number.isInteger(n) && n >= 1 && n <= 20)) non('Entre 1 et 20 places.');
+  return { ...r, [date]: { m: ms, ...(role === 'hote' && { n }) } };
+}
+// Un brouillon ancien peut contenir des dates passées : elles sont ignorées.
+const datesInitiales = (role, dates, jour) => vendredis(jour).filter(x => dates && Object.prototype.hasOwnProperty.call(dates, x)).reduce((r, x) => poser(role, r, { date: x, m: dates[x]?.m, n: dates[x]?.n }, jour), {});
 const PUBLIQUES = {
-  inscrire(db, _, { role, d, accord, majeur, mdp }, ctx) {
+  inscrire(db, _, { role, d, dates, accord, majeur, mdp }, ctx) {
     if (accord !== true) non('Votre accord explicite est nécessaire.');
     if (majeur !== true) non('Le réseau est réservé aux personnes majeures.');
     mdpValide(mdp);
@@ -302,7 +336,7 @@ const PUBLIQUES = {
     const deja = parEmail(db, net.email);
     if (ctx.estOrga(net.email) || (deja && deja.emailOk !== false)) { ctx.courrier(net.email, 'deja'); return { attente: true }; }
     if (deja) db.del('people', deja.id); // Inscription jamais confirmée : la nouvelle la remplace.
-    const p = { id: ctx.id(), role, d: net, dates: {}, statut: 'nouveau', note: '', verif: { ref: null, piece: null }, mdp: ctx.chiffrer(mdp), emailOk: false, cree: ctx.jour, accord: ctx.jour };
+    const p = { id: ctx.id(), role, d: net, dates: datesInitiales(role, dates, ctx.jour), statut: 'nouveau', note: '', verif: { ref: null, piece: null }, mdp: ctx.chiffrer(mdp), emailOk: false, cree: ctx.jour, accord: ctx.jour };
     db.put('people', p);
     ctx.courrier(net.email, 'confirmer', p.id);
     return { attente: true };
@@ -345,13 +379,15 @@ const clore = (db, id, motif, ctx) => db.list('props').filter(p => active(p) && 
 });
 
 const MEMBRE = {
-  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, mail: !p.sansMail, echeance: echeance(p), piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
+  moi: (db, p) => ({ role: p.role, d: p.d, dates: p.dates, statut: p.statut, adresse: p.adresse || '', mail: !p.sansMail, echeance: echeance(p), piece: p.verif.piece, provisoire: !!p.provisoire, props: db.list('props').filter(x => x[p.role] === p.id).sort((a, b) => a.date < b.date ? -1 : 1).map(x => vueProp(db, x, p.id)) }),
   modifier(db, p, { d }, ctx) {
     // L'adresse sert d'identifiant et entre dans le calcul du mot de passe : elle ne change pas ici.
     const net = { ...nettoyer(p.role, d), email: p.d.email };
     const q = { ...p, d: net };
+    // Un déménagement rend l'adresse exacte fausse : elle est à ressaisir.
+    if (['commune', 'cp', 'quartier'].some(k => net[k] !== p.d[k])) q.adresse = '';
     // Un nouveau référent doit être contacté à son tour.
-    if (['ref_nom', 'ref_role', 'ref_lieu', 'ref_contact'].some(k => net[k] !== p.d[k])) {
+    if (['ref_nom', 'ref_role', 'ref_role_autre', 'ref_lieu', 'ref_contact'].some(k => String(net[k] ?? '') !== String(p.d[k] ?? ''))) {
       q.verif = { ...p.verif, ref: null }; if (p.statut === 'valide') q.statut = 'nouveau';
       ctx.notifier('orga', 'Un référent a changé et doit être vérifié.');
     }
@@ -371,14 +407,12 @@ const MEMBRE = {
     db.put('people', { ...p, verif: { ...p.verif, piece: 'recue' } });
     ctx.notifier('orga', 'Une pièce attend votre vérification.'); return {};
   },
-  dates(db, p, { date, m, n }, ctx) {
-    if (!vendredis(ctx.jour).includes(date)) non('Date hors calendrier.');
-    const ms = MOMENTS.map(x => x[0]).filter(x => Array.isArray(m) && m.includes(x)), dates = { ...p.dates };
-    if (ms.length) {
-      dates[date] = { m: ms };
-      if (p.role === 'hote') { if (!(Number.isInteger(n) && n >= 1 && n <= 20)) non('Entre 1 et 20 places.'); dates[date].n = n; }
-    } else delete dates[date];
-    db.put('people', { ...p, dates }); return {};
+  dates(db, p, args, ctx) { db.put('people', { ...p, dates: poser(p.role, p.dates, args, ctx.jour) }); return {}; },
+  // Adresse exacte : demandée après la confirmation, effaçable à tout moment.
+  adresse(db, p, { adresse }) {
+    const t = String(adresse || '').trim().slice(0, 200);
+    if (t && p.statut !== 'valide') non("L'adresse exacte n'est demandée qu'après la confirmation de l'inscription.");
+    db.put('people', { ...p, adresse: t }); return {};
   },
   repondre(db, p, { id, oui, motif }, ctx) {
     const x = db.get('props', id);
@@ -424,7 +458,7 @@ const ORGA = {
   statut(db, _, { id, statut }, ctx) {
     const p = db.get('people', id) || non('Profil introuvable.', 404);
     if (!['nouveau', 'valide', 'suspendu'].includes(statut)) non('Statut inconnu.');
-    if (statut === 'valide') { const m = manque(p); if (m) non(m); ctx.notifier(id, 'Votre inscription est confirmée. Indiquez vos dates.'); }
+    if (statut === 'valide') { const m = manque(p); if (m) non(m); ctx.notifier(id, 'Votre inscription est confirmée. Indiquez votre adresse et vos dates dans votre espace.'); }
     else clore(db, id, 'Profil suspendu', ctx);
     db.put('people', { ...p, statut }); return {};
   },
